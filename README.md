@@ -74,21 +74,23 @@ You need:
 
 | Tool | Version | Check |
 |---|---|---|
-| Terraform | >= 1.6 | `terraform version` |
-| Terragrunt | >= 1.0 | `terragrunt --version` |
+| tenv | installed by `make bootstrap` | `tenv version` |
+| Terraform | 1.16.4, run through tenv | `terraform version` |
+| Terragrunt | 1.1.6, run through tenv | `terragrunt --version` |
 | Git | any | `git --version` |
 
 Two files at the repository root — `.terraform-version` and
-`.terragrunt-version` — pin the **binaries** for version managers (tenv,
-tfenv, asdf), so every checkout runs the same pair. `make bootstrap` installs
-those same versions for people who manage tools by hand.
+`.terragrunt-version` — decide which binaries run. `make bootstrap` installs
+**tenv** (the version manager), the `terraform`/`terragrunt` proxies that read
+those files, and the pinned releases themselves, so every checkout and every
+machine runs the same pair.
 
-Clone, then let the repository install the pinned versions:
+Clone, then let the repository install them:
 
 ```bash
 git clone git@github.com:ricardoleal/terragrunt-workshop.git
 cd terragrunt-workshop
-make bootstrap     # installs terraform + terragrunt into ~/.local/bin
+make bootstrap     # installs tenv + terraform 1.16.4 + terragrunt 1.1.6
 export PATH="$HOME/.local/bin:$PATH"   # or open a new terminal
 make check
 ```
@@ -97,13 +99,14 @@ Chapter 6 also uses the local S3 emulator. `make emulator` installs it
 (fakecloud + s5cmd, ~80 MB) and starts it; run it now or when you reach the
 chapter. It needs no AWS account and no Docker.
 
-`make bootstrap` is safe to re-run: it verifies SHA256 checksums, skips tools
-that are already new enough, and only touches your shell rc when it actually
-installs something. Prefer to manage versions yourself?
+`make bootstrap` is safe to re-run: it verifies SHA256 checksums, skips
+anything already installed, and only touches your shell rc when it actually
+installs something. Prefer to manage tenv yourself?
 
 ```bash
-brew install terraform terragrunt   # macOS
-mise install                        # reads mise.toml, any OS
+brew install tenv                    # macOS; other platforms: tenv releases page
+tenv tf detect --install
+tenv tg detect --install
 ```
 
 If anything looks off, [`docs/platforms.md`](docs/platforms.md) covers local,
@@ -115,6 +118,7 @@ most likely to hit.
 ```
 Checking your workshop prerequisites...
 
+  ok   tenv 4.15.1 (runs terraform and terragrunt)
   ok   terraform 1.16.4 (need >= 1.6.0)
   ok   terragrunt 1.1.6 (need >= 1.0.0)
 

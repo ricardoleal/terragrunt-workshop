@@ -9,7 +9,7 @@ set -euo pipefail
 # has not picked up the new PATH yet: that needs a new terminal or an export,
 # and the check should still tell the truth in the meantime.
 case ":${PATH}:" in
-  *":${HOME}/.local/bin:"*) ;;
+  ":${HOME}/.local/bin:"*) ;;
   *) PATH="${HOME}/.local/bin:${PATH}" ;;
 esac
 export PATH
@@ -21,6 +21,17 @@ pass() { printf '  \033[32mok\033[0m   %s\n' "$1"; }
 fail() { printf '  \033[31mFAIL\033[0m %s\n' "$1"; ok=1; }
 
 printf '\nChecking your workshop prerequisites...\n\n'
+
+# tenv (the runtime for terraform and terragrunt) ---------------------------
+if command -v tenv >/dev/null 2>&1; then
+  if tenv_out="$(tenv version 2>&1)"; then
+    pass "tenv $(printf '%s\n' "$tenv_out" | first_version) (runs terraform and terragrunt)"
+  else
+    fail "tenv at $(command -v tenv) failed: $(printf '%s\n' "$tenv_out" | head -1)"
+  fi
+else
+  fail "tenv not found on PATH (also checked ~/.local/bin)"
+fi
 
 # Terraform ---------------------------------------------------------------
 if command -v terraform >/dev/null 2>&1; then
@@ -64,6 +75,20 @@ fi
 if command -v tofu >/dev/null 2>&1 && tofu_out="$(tofu version 2>&1)"; then
   note "tofu $(printf '%s\n' "$tofu_out" | first_version) also found (we use terraform by default)"
 fi
+
+# Version files are inputs to tenv/tfenv, not to the binaries themselves. When
+# they disagree with what this shell runs, say so without failing the check:
+# `make bootstrap` is a supported path that ignores the files.
+check_version_file() {
+  local file="$1" tool="$2" have="$3" want
+  want="$(cat "${TGW_REPO_ROOT}/${file}" 2>/dev/null || true)"
+  if [ -n "$want" ] && [ -n "$have" ] && [ "$want" != "$have" ]; then
+    note "${file} pins ${want}, but this shell runs ${tool} ${have} (version files only bind through tenv/tfenv)"
+  fi
+}
+
+check_version_file .terraform-version terraform "${tf_version:-}"
+check_version_file .terragrunt-version terragrunt "${tg_version:-}"
 
 if [ "$ok" -ne 0 ]; then
   # shellcheck disable=SC2016  # backticks are literal text for the reader, not a command

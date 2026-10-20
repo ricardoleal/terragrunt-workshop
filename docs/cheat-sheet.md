@@ -203,12 +203,26 @@ Config pins what Terraform *accepts*; version files pin the *binary* that runs.
 
 ```bash
 cat .terraform-version .terragrunt-version   # 1.16.4 / 1.1.6
-tenv tf detect                               # which terraform applies here
-tenv tg detect                               # which terragrunt applies here
+tenv tf detect                               # what runs here (installs if auto-install on)
+tenv tg detect
+tenv tf detect --install                     # install a missing pinned version
+tenv tf detect -n                            # report only, never download
+tenv tf use 1.16.4 -i                        # make it the global default
+tenv tf use -w 1.16.4                        # write .terraform-version here
+tenv tg use -w 1.1.6                         # write .terragrunt-version here
 tenv tf list                                 # versions installed locally
 tenv tf install 1.16.4                       # install an exact version
 tenv tg install 1.1.6
 ```
+
+`detect` prints `will be run from this directory` even when the version is not
+downloaded. With `TENV_AUTO_INSTALL=false` (tenv's default) the proxy then
+fails with `no compatible version found locally`; `make bootstrap` seeds the
+pinned pair, and `tenv tf detect --install` adds a version you just pinned.
+
+`make bootstrap` puts tenv and both proxies in `~/.local/bin`, next to
+`fakecloud` and `s5cmd` from `make emulator`. Keep that directory ahead of the
+rest of your `PATH`, or the proxies are bypassed by older system binaries.
 
 No version file? tenv falls back to asking GitHub for **latest**: slower,
 rate-limited, and nondeterministic. A repo without one is a repo where

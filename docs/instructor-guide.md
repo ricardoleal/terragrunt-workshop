@@ -64,8 +64,15 @@ chapter 6 while you narrate.
 
 **Chapter 6 needs the emulator pre-warmed.** It is a 75 MB download on the
 first run. Either have everyone run `make emulator` during setup (chapter 1
-step 3), or do it yourself in the ten minutes before the session and let the
+step 4), or do it yourself in the ten minutes before the session and let the
 room use `make solution CH=06`.
+
+**tenv is the runtime.** `make bootstrap` installs tenv and its two proxies,
+then seeds 1.16.4 / 1.1.6 straight from the vendors' download URLs — no GitHub
+API, so a room behind one NAT is fine. If an attendee pins a different version
+mid-session, that goes through `api.github.com`: have `TENV_GITHUB_TOKEN`s
+ready, or pre-seed the new pair on the room image with
+`tenv tf detect --install` and `tenv tg detect --install`.
 
 ## The narrative, in one paragraph
 

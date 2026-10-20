@@ -56,9 +56,10 @@ export HTTPS_PROXY=http://proxy.example.com:8080
 make bootstrap
 ```
 
-If the network cannot be opened at all, download `terraform` and `terragrunt`
-on another machine and copy both binaries into `~/.local/bin`. Everything else
-in the workshop works offline after the first `terraform init`.
+If the network cannot be opened at all, run the bootstrap on a machine that
+has access, then copy `~/.local/bin` (tenv and the proxies) and `~/.tenv` (the
+seeded releases) to the same paths on the offline machine. Everything else in
+the workshop works offline after the first `terraform init`.
 
 ### `Error: Unsupported Terraform Core version`
 
@@ -72,42 +73,121 @@ terraform version
 
 ### `terragrunt: unknown command "run"`
 
-You have Terragrunt v0.x. This workshop needs v1.0 or newer:
+You have Terragrunt v0.x. This workshop needs v1.0 or newer. With tenv as the
+runtime, check what the file resolves to instead of upgrading by hand:
 
 ```bash
-terragrunt --version
-brew upgrade terragrunt
+cat .terragrunt-version
+tenv tg detect
+tenv tg detect --install   # if the pinned version is missing
 ```
 
-With tenv/tfenv in the picture, the fix is usually the version file, not a
-manual upgrade — see below.
+### `tenv` runs the wrong version, or cannot install the pinned one
 
-### `tenv` is rate-limited by GitHub, or runs the wrong version
-
-Both mean the same thing: tenv found no version file, so it asked GitHub for
-the **latest** release. That is slow, rate-limited, and picks a version nobody
-agreed on. This repository ships both files at its root:
+**It resolves the wrong version.** No version file in the directory or its
+parents, so tenv used its global default — or asked GitHub for **latest**, which
+is slow, rate-limited, and picks a version nobody agreed on. This repository
+ships both files at its root:
 
 ```bash
 cat .terraform-version .terragrunt-version
-tenv tf detect          # Terraform 1.16.4 will be run from this directory.
-tenv tg detect          # Terragrunt 1.1.6 will be run from this directory.
 ```
 
-If you cloned before the files existed, `git pull`. If you are rate-limited
-anyway (many tools, shared IP, corporate proxy):
+If you cloned before the files existed, `git pull`. To pin your own repo, let
+tenv write the files for you:
 
 ```bash
-export TENV_GITHUB_TOKEN=ghp_your_token_here   # raises the API limit
+tenv tf use -w 1.16.4    # writes .terraform-version
+tenv tg use -w 1.1.6     # writes .terragrunt-version
 ```
 
-Or skip the version manager for now and use the binaries `make bootstrap`
-installed:
+**"no compatible version found locally" (exit 42).** tenv found the right
+version in the file but it is not downloaded, and auto-install is off — tenv's
+default. Sneaky part: `detect` still prints `Terraform 1.16.4 will be run from
+this directory`, so the failure lands at `terraform init`. Install it, or turn
+auto-install on for good:
+
+```bash
+tenv tf detect --install
+tenv tg detect --install
+
+# or, in ~/.zshrc / ~/.bashrc
+export TENV_AUTO_INSTALL=true
+export TOFUENV_AUTO_INSTALL=false   # optional: this workshop runs Terraform
+```
+
+**"you are rate-limited by GitHub".** The version file fixes *which* version,
+not *where it comes from*. Terraform downloads from `releases.hashicorp.com`
+and is not affected; Terragrunt's release metadata is read from
+`api.github.com`, where anonymous calls are capped — a room full of attendees
+hits that quickly. For the versions this repository pins, `make bootstrap`
+already sidesteps the API by seeding the release from its download URL; for a
+version you added yourself, use a token:
+
+```bash
+export TENV_GITHUB_TOKEN=ghp_your_token_here
+tenv tg detect --install
+```
+
+### `tenv: command not found`
+
+`make bootstrap` installs tenv into `~/.local/bin`. If it is missing, either the
+bootstrap never ran, or you set this workshop up before tenv became the runtime
+(re-run it: the old direct `terraform`/`terragrunt` binaries get replaced by the
+proxies), or this shell has not picked up the directory yet:
+
+```bash
+make bootstrap
+export PATH="$HOME/.local/bin:$PATH"
+hash -r            # bash
+rehash             # zsh
+tenv version
+```
+
+`make` targets do not need the export: the Makefile puts `~/.local/bin` first
+for every recipe.
+
+### `cat .terraform-version` and `terraform -version` disagree
+
+Inside this repository they should not: `~/.local/bin/terraform` is a tenv
+proxy that reads the file on every call. If two versions show up, the command
+did not go through the proxy — an older binary earlier in `PATH`, or one in
+`/usr/local/bin` or Homebrew:
+
+```bash
+which -a terraform terragrunt
+```
+
+`~/.local/bin` must come first. Then re-check:
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
-which -a terraform terragrunt
+make bootstrap        # restores the tenv proxies
+make check
 ```
+
+If the **file** itself is wrong (hand-edited, or an old clone without it):
+
+```bash
+git status --short .terraform-version .terragrunt-version
+```
+
+If they show as modified, restore the committed pins:
+
+```bash
+git checkout -- .terraform-version .terragrunt-version
+```
+
+If they are untracked (old clone, or created by hand), remove them and pull:
+
+```bash
+rm .terraform-version .terragrunt-version
+git pull
+make versions-check
+```
+
+Either way, `.terraform-version` should print `1.16.4` and `.terragrunt-version`
+`1.1.6`.
 
 ---
 

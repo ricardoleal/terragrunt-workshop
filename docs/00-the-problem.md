@@ -124,7 +124,7 @@ That is why we start here.
 
 | Symptom                                     | Fix                                                                                             |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `terraform: command not found`              | Run `make bootstrap`, or install Terraform with `brew install terraform`.                       |
+| `terraform: command not found`              | Run `make bootstrap` (installs tenv and both proxies), then reopen the terminal.                |
 | `Error: Unsupported Terraform Core version` | You have Terraform < 1.6. Upgrade it.                                                           |
 | `apply` asks for confirmation               | You omitted `-auto-approve`. Either answer `yes` or add the flag.                               |
 | Provider download times out                 | You are offline. The first `init` needs to reach the registry once; retry on a working network. |

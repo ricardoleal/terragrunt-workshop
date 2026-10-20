@@ -30,11 +30,12 @@ make bootstrap
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-That works on macOS, Linux, Cloud Shell and Cloud Workstations. It downloads
-the versions pinned in `mise.toml` into `~/.local/bin`, verifies the SHA256
-checksums, and makes sure that directory is on your `PATH`. On a fresh Cloud
-Shell VM the check above fails because Terraform is not preinstalled; this is
-the command that fixes it.
+That works on macOS, Linux, Cloud Shell and Cloud Workstations. It installs
+**tenv** (the version manager) into `~/.local/bin`, adds the `terraform` and
+`terragrunt` proxies that read the repository's version files, and seeds the
+versions pinned in `mise.toml` into tenv's store — all SHA256-verified. On a
+fresh Cloud Shell VM the check above fails because none of the tools are
+preinstalled; this is the command that fixes it.
 
 The `export` is only for the terminal that ran the bootstrap. New terminals
 read it from your shell rc, and every `make` target adds the directory
@@ -44,31 +45,32 @@ If you would rather install by hand:
 
 ```bash
 # macOS
-brew install terraform terragrunt
+brew install tenv
 
-# Linux (x86_64) — check the docs for arm64 and other architectures
-curl -fsSL -o /tmp/terraform.zip https://releases.hashicorp.com/terraform/1.16.4/terraform_1.16.4_linux_amd64.zip
-sudo unzip -o /tmp/terraform.zip -d /usr/local/bin
-
-curl -fsSL -o /tmp/terragrunt https://github.com/gruntwork-io/terragrunt/releases/download/v1.1.6/terragrunt_linux_amd64
-sudo install -m 0755 /tmp/terragrunt /usr/local/bin/terragrunt
+# anywhere else: download the archive for your OS/arch
+# https://github.com/tofuutils/tenv/releases
 ```
 
-Terragrunt install options, including Windows and asdf: <https://terragrunt.com/getting-started/install/>
+Then let tenv install what the version files pin:
+
+```bash
+tenv tf detect --install
+tenv tg detect --install
+```
 
 For the cloud environments, including what survives a reconnect, see
 [`platforms.md`](platforms.md).
 
-### 3. Pin the binaries, not just the config (1 minute)
+### 3. tenv runs both binaries (1 minute)
 
 `root.hcl` pins what the *configuration* accepts. It says nothing about which
 binary is on your `PATH`:
 
-| Layer            | Pinned in                                   | Enforced by           |
-| ---------------- | ------------------------------------------- | --------------------- |
-| Terraform core   | `required_version` in `root.hcl`             | `terraform validate`  |
-| Providers        | `required_providers` and the lock file       | `terraform init`      |
-| **The binaries** | `.terraform-version`, `.terragrunt-version`  | **tenv, tfenv, asdf** |
+| Layer            | Pinned in                                   | Enforced by                      |
+| ---------------- | ------------------------------------------- | -------------------------------- |
+| Terraform core   | `required_version` in `root.hcl`             | `terraform validate`             |
+| Providers        | `required_providers` and the lock file       | `terraform init`                 |
+| **The binaries** | `.terraform-version`, `.terragrunt-version`  | **tenv, via `~/.local/bin` proxies** |
 
 This repository ships those two files:
 
@@ -81,23 +83,37 @@ cat .terraform-version .terragrunt-version
 1.1.6
 ```
 
-They are the `tenv`/`tfenv` convention. Anyone with tenv installed gets the
-pinned pair automatically in this checkout, with no export and no shell
-configuration:
+`make bootstrap` already installed tenv, so `terraform` and `terragrunt` in
+`~/.local/bin` are tenv proxies, not the real binaries. They read the file for
+the directory you are in and run that version:
 
 ```bash
 tenv tf detect      # Terraform 1.16.4 will be run from this directory.
 tenv tg detect      # Terragrunt 1.1.6 will be run from this directory.
 ```
 
-Without the files, a version manager has nothing to go on: it asks GitHub for
-the **latest** release — slower, and rate-limited — or silently uses whatever
-happens to be installed. That is how two engineers end up on different
-Terragrunt versions while sharing one `root.hcl`.
+From now on, everything — `terraform init`, `terragrunt plan`, `make validate` —
+goes through tenv. Change `.terraform-version`, and the next command runs the
+new version. If tenv does not have it yet, `detect` still says `will be run`,
+and the call then fails with `no compatible version found locally`; install it
+with `--install`, or set auto-install once in your shell rc:
 
-`make bootstrap` writes the same two versions into `~/.local/bin` for people
-who do not use a version manager, and `mise.toml` carries them for
-`mise install`. Same pins, three routes.
+```bash
+export TENV_AUTO_INSTALL=true      # detect/use download a missing pinned version
+export TOFUENV_AUTO_INSTALL=false  # optional: we run Terraform, not OpenTofu
+```
+
+`make bootstrap` seeds the pinned pair straight from the vendors' download
+URLs, so the workshop never touches the GitHub API. tenv's own installer does
+(for Terragrunt, not Terraform), so a new version in a classroom can be
+rate-limited — `TENV_GITHUB_TOKEN` raises the limit (see troubleshooting).
+
+Without a version file, tenv has nothing to go on: it uses its global default
+or asks GitHub for the **latest** release. That is how two engineers end up on
+different Terragrunt versions while sharing one `root.hcl`.
+
+`mise.toml` carries the same two numbers for people who use mise elsewhere;
+here, tenv is what runs.
 
 ### 4. (Optional) Start the local AWS emulator
 
@@ -169,6 +185,7 @@ make help
 $ make check
 Checking your workshop prerequisites...
 
+  ok   tenv 4.15.1 (runs terraform and terragrunt)
   ok   terraform 1.16.4 (need >= 1.6.0)
   ok   terragrunt 1.1.6 (need >= 1.0.0)
 

@@ -16,6 +16,17 @@ export TGW_REPO_ROOT
 export TGW_MIN_TERRAFORM="1.6.0"
 export TGW_MIN_TERRAGRUNT="1.0.0"
 
+# tenv is the runtime for terraform and terragrunt: the `terraform` and
+# `terragrunt` proxies in ~/.local/bin read .terraform-version and
+# .terragrunt-version, then run the matching binary. bootstrap installs this
+# version of the manager itself so every machine behaves the same.
+export TGW_TENV_VERSION="4.15.1"
+
+# tenv_root -> directory where tenv keeps the installed versions
+tenv_root() {
+  printf '%s\n' "${TENV_ROOT:-${HOME}/.tenv}"
+}
+
 # version_ge <actual> <required> -> exit 0 when actual >= required
 version_ge() {
   awk -v a="$1" -v b="$2" 'BEGIN {

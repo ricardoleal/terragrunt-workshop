@@ -16,17 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.16.4"
-          terraform_wrapper: false
+      # tenv is the runtime: this installs it, creates the terraform and
+      # terragrunt proxies, and seeds the pinned releases without touching the
+      # GitHub API.
+      - name: Install tenv and the pinned tools
+        run: make bootstrap
 
-      - name: Install Terragrunt
-        run: |
-          curl -fsSL -o /usr/local/bin/terragrunt \
-            https://github.com/gruntwork-io/terragrunt/releases/download/v1.1.6/terragrunt_linux_amd64
-          chmod +x /usr/local/bin/terragrunt
-          terragrunt --version
+      - name: Put the proxies on PATH for later steps
+        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Check prerequisites
         run: bash scripts/check.sh
@@ -53,16 +50,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: "1.16.4"
-          terraform_wrapper: false
+      - name: Install tenv and the pinned tools
+        run: make bootstrap
 
-      - name: Install Terragrunt
-        run: |
-          curl -fsSL -o /usr/local/bin/terragrunt \
-            https://github.com/gruntwork-io/terragrunt/releases/download/v1.1.6/terragrunt_linux_amd64
-          chmod +x /usr/local/bin/terragrunt
+      - name: Put the proxies on PATH for later steps
+        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       # Downloads the pinned fakecloud + s5cmd, starts the server and creates
       # the bucket. This is the target chapter 6 tells attendees to run.

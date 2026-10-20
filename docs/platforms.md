@@ -45,10 +45,12 @@ the lowest-friction option: no cloud project, no billing, no local install.
    ```
 
    Terraform is **not** preinstalled in Cloud Shell, so the bootstrap installs
-   both binaries into `$HOME/.local/bin`. It verifies SHA256 checksums and
-   skips anything already installed. The `export` is only needed in the
-   terminal that ran the bootstrap: new terminals read your shell rc, and
-   `make` targets add the directory themselves.
+   tenv and its `terraform`/`terragrunt` proxies into `$HOME/.local/bin`, then
+   seeds the pinned releases into `$HOME/.tenv` (SHA256-verified, and skipped
+   when already present). The `export` is only needed in the terminal that ran
+   the bootstrap: new terminals read your shell rc, and `make` targets add the
+   directory themselves. The version files are what the proxies read, so
+   `tenv tf detect` shows the pair Cloud Shell will run.
 
 4. Open the editor with `cloudshell edit .`, or click **Open Editor**.
 
@@ -60,8 +62,9 @@ fine: the workshop never calls Google APIs.
 
 ### What survives
 
-- `$HOME` is a 5 GB persistent disk. Your clone, the installed binaries and
-  your Terraform state all live there and survive for the next session.
+- `$HOME` is a 5 GB persistent disk. Your clone, the installed binaries,
+  tenv's version store (`~/.tenv`) and your Terraform state all live there and
+  survive for the next session.
 - The chapter 6 emulator (`fakecloud`, ~200 MB once extracted, plus `s5cmd`)
   installs into `$HOME/.local/bin`, and its bucket lives in
   `$HOME/.local/share/terragrunt-workshop`. Both survive a VM restart; only
@@ -110,7 +113,7 @@ chmod +x ~/.customize_environment
 ```
 
 Logs land in `~/bootstrap.log` if something goes wrong. This hook installs
-Terraform and Terragrunt only; run `make emulator` when you reach chapter 6.
+tenv and the pinned pair only; run `make emulator` when you reach chapter 6.
 The emulator's data persists in `$HOME` either way.
 
 ### The tutorial panel and the editor
@@ -210,13 +213,13 @@ workstation's container output logs.
 ## Local machine
 
 ```bash
-make bootstrap      # only if you don't already have the tools
+make bootstrap      # installs tenv + the pinned pair; safe to re-run
 export PATH="$HOME/.local/bin:$PATH"   # or open a new terminal
 make check
 ```
 
-If you prefer managing versions yourself, `mise install` uses the same pins
-from `mise.toml`.
+`terraform` and `terragrunt` are tenv proxies here. If you use another version
+manager on the side, keep `~/.local/bin` first so the proxies are what runs.
 
 ---
 
@@ -225,15 +228,15 @@ from `mise.toml`.
 | Symptom                                                   | Fix                                                                                                                                                                     |
 | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `make: command not found`                                 | Cloud images have `make`. Locally, run `bash scripts/bootstrap.sh` and `bash scripts/check.sh` directly.                                                                |
-| `curl: (56)` / timeout during bootstrap                   | Outbound HTTPS to `releases.hashicorp.com` and `github.com` is blocked. Use a proxy, or download the two binaries on another machine and copy them into `~/.local/bin`. |
+| `curl: (56)` / timeout during bootstrap                   | Outbound HTTPS to `releases.hashicorp.com` and `github.com` is blocked. Use a proxy, or run the bootstrap on another machine and copy `~/.local/bin` and `~/.tenv` across. |
 | `terragrunt: command not found` in a new terminal         | The bootstrap added `~/.local/bin` to your shell rc. Open a new terminal, or run `export PATH="$HOME/.local/bin:$PATH"`.                                                |
 | Bootstrap says "already installed" but `make check` fails | Another binary earlier in `PATH`. Run `which -a terraform terragrunt`.                                                                                                  |
 | Cloud Shell disconnected mid-chapter | Reconnect: `cd ~/cloudshell_open/terragrunt-workshop && make check`. State is in `$HOME` and survives. |
 | `terragrunt: command not found` right after `make bootstrap` | That shell still has the old `PATH`. Run `export PATH="$HOME/.local/bin:$PATH"`, or open a new terminal. `make` targets work without it. |
-| `make check` says terraform is too old, but bootstrap just installed it | An older binary is earlier in `PATH`. `which -a terraform` shows both; the check already prefers `~/.local/bin`. |
+| `make check` says terraform is too old, but bootstrap just installed it | `~/.local/bin` is not first in `PATH`, so a system binary shadows the tenv proxy. `which -a terraform`; prepend the directory.                                              |
 | Files disappeared after the session                       | You were in ephemeral mode, or `$HOME` was reset. Re-clone and run `make bootstrap`.                                                                                    |
 | Paste does not work in the browser terminal               | `Ctrl+Shift+V` (Linux/Windows) or `Cmd+V` (macOS).                                                                                                                      |
 | First `terragrunt init` is slow                           | It downloads the `random` provider (~5 MB) once per unit cache. Later runs are fast.                                                                                    |
-| `~/.local/bin` fills up                                   | It holds two binaries (~130 MB) plus, after chapter 6, `fakecloud` (~200 MB) and `s5cmd` (~15 MB). `make clean` removes caches, not the tools.                          |
+| `~/.local/bin` fills up                                   | It holds tenv and its proxies (~20 MB); the releases live in `~/.tenv` (~200 MB), plus, after chapter 6, `fakecloud` (~200 MB) and `s5cmd` (~15 MB). `make clean` removes caches, not the tools. |
 | `make emulator` cannot reach github.com                   | Proxy or locked-down network. Export `HTTPS_PROXY`, or copy the `fakecloud` and `s5cmd` binaries from another machine into `~/.local/bin`.                             |
 | `make emulator` says the port is in use                   | Another emulator is running. `make emulator-down`, or check `curl 127.0.0.1:4566/_fakecloud/health`.                                                                   |

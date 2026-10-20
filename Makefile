@@ -13,8 +13,8 @@ CH ?=
 
 help:
 	@echo ""
-	@echo "  make bootstrap        install the pinned terraform + terragrunt"
-	@echo "  make check            verify terraform + terragrunt versions"
+	@echo "  make bootstrap        install tenv + the pinned terraform/terragrunt"
+	@echo "  make check            verify tenv, terraform and terragrunt"
 	@echo "  make fmt              format every terragrunt.hcl file"
 	@echo "  make fmt-check        fail if anything is unformatted (used by CI)"
 	@echo "  make validate         validate the reference solution"

@@ -21,15 +21,16 @@ export PATH="$HOME/.local/bin:$PATH"
 make check
 ```
 
-`make bootstrap` downloads the pinned Terraform and Terragrunt into
-`~/.local/bin` and verifies their checksums. The `export` is for this
+`make bootstrap` installs tenv (the version manager), the `terraform` and
+`terragrunt` proxies, and the releases that `.terraform-version` and
+`.terragrunt-version` pin — all checksums verified. The `export` is for this
 terminal only; new terminals read it from your shell rc.
 
-The repository also ships `.terraform-version` and `.terragrunt-version`, so a
-version manager like tenv, tfenv or asdf runs the same pinned pair here with no
-shell configuration at all. Chapter 1 explains why that matters.
+Both commands now run through tenv, so the files decide the version:
+`tenv tf detect` and `tenv tg detect` show the pair this directory uses.
+Chapter 1 explains why that matters.
 
-Two green `ok` lines means you are ready.
+Three green `ok` lines means you are ready.
 
 <walkthrough-editor-open-file filePath="docs/01-setup.md">Open chapter 1 — Setup</walkthrough-editor-open-file>
 

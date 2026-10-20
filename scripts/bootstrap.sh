@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
-# Install the pinned Terraform and Terragrunt versions into $HOME/.local/bin.
+# Make tenv the runtime for Terraform and Terragrunt, then put the pinned
+# versions into tenv's store.
 #
-# Safe to run any number of times: it only downloads when a tool is missing or
-# older than the workshop minimum. Used by local machines, Google Cloud Shell
-# and Cloud Workstations alike.
+# tenv is a version manager: the `terraform` and `terragrunt` proxies in
+# ~/.local/bin read .terraform-version and .terragrunt-version from the working
+# directory (or its parents) and run the matching binary from $TENV_ROOT.
+#
+# This script:
+#   1. installs a pinned, checksum-verified tenv into ~/.local/bin, together
+#      with the terraform and terragrunt proxies it ships;
+#   2. seeds the pinned Terraform and Terragrunt releases into tenv's store
+#      straight from the vendors' download URLs, so no GitHub API call is
+#      needed (a room of attendees would exhaust the anonymous rate limit);
+#   3. checks that both proxies resolve to those versions.
+#
+# Safe to run any number of times: it only downloads what is missing. Used by
+# local machines, Google Cloud Shell and Cloud Workstations alike.
 set -euo pipefail
 
 # shellcheck source=scripts/lib.sh
@@ -14,6 +26,11 @@ TF_VERSION="$(pinned_version terraform)"
 TG_VERSION="$(pinned_version terragrunt)"
 TF_VERSION="${TF_VERSION:-1.16.4}"
 TG_VERSION="${TG_VERSION:-1.1.6}"
+TENV_VERSION="${TGW_TENV_VERSION#v}"
+TENV_STORE="$(tenv_root)"
+# Written after a successful tenv install. Its absence means an older bootstrap
+# left real terraform/terragrunt binaries here that must be replaced.
+TENV_MARKER="${BIN_DIR}/.tenv-workshop"
 
 # Remember whether the shell that called us already knew about BIN_DIR. We can
 # export PATH for this process, but not for the terminal the user is typing in.
@@ -22,7 +39,7 @@ case ":${PATH}:" in
   *":${BIN_DIR}:"*) PATH_HAD_BIN=1 ;;
 esac
 
-# Set when we download a tool, so the closing hint only appears when there is
+# Set when we install something, so the closing hint only appears when there is
 # something new to pick up.
 INSTALLED_ANY=0
 
@@ -38,7 +55,7 @@ ensure_path() {
   mkdir -p "$BIN_DIR"
 
   case ":${PATH}:" in
-    *":${BIN_DIR}:"*) ;;
+    ":${BIN_DIR}:"*) ;;
     *) export PATH="${BIN_DIR}:${PATH}" ;;
   esac
 }
@@ -88,13 +105,77 @@ ensure_command() {
   fi
 }
 
-install_terraform() {
-  local zip="terraform_${TF_VERSION}_${OS}_${ARCH}.zip"
-  local base="https://releases.hashicorp.com/terraform/${TF_VERSION}"
-  local tmp
+# tenv publishes its archives per OS/arch with GoReleaser-style names.
+tenv_os_label() {
+  case "$OS" in
+    darwin) printf 'Darwin\n' ;;
+    linux) printf 'Linux\n' ;;
+    *) die "tenv has no archive for ${OS}" ;;
+  esac
+}
+
+tenv_arch_label() {
+  case "$ARCH" in
+    amd64) printf 'x86_64\n' ;;
+    arm64) printf 'arm64\n' ;;
+    *) die "tenv has no archive for ${ARCH}" ;;
+  esac
+}
+
+install_tenv() {
+  # The marker makes this idempotent and also replaces terraform/terragrunt
+  # binaries installed by older versions of this script: from here on, both
+  # names must be tenv proxies.
+  if [ -x "${BIN_DIR}/tenv" ] &&
+    [ "$(cat "$TENV_MARKER" 2>/dev/null || true)" = "$TENV_VERSION" ] &&
+    [ -x "${BIN_DIR}/terraform" ] && [ -x "${BIN_DIR}/terragrunt" ]; then
+    pass "tenv ${TENV_VERSION} already installed (terraform and terragrunt proxies)"
+    return
+  fi
+
+  local asset base tmp
+  asset="tenv_v${TENV_VERSION}_$(tenv_os_label)_$(tenv_arch_label).tar.gz"
+  base="https://github.com/tofuutils/tenv/releases/download/v${TENV_VERSION}"
   tmp="$(mktemp -d)"
 
-  step "downloading terraform ${TF_VERSION} (${OS}/${ARCH}, ~30 MB)"
+  step "downloading tenv ${TENV_VERSION} ($(tenv_os_label)/$(tenv_arch_label), ~13 MB, one time)"
+  download "${base}/tenv_v${TENV_VERSION}_checksums.txt" "${tmp}/checksums.txt" ||
+    { rm -rf "$tmp"; die "could not download ${base}/tenv_v${TENV_VERSION}_checksums.txt — is outbound HTTPS to github.com allowed?"; }
+  download "${base}/${asset}" "${tmp}/${asset}" ||
+    { rm -rf "$tmp"; die "could not download ${base}/${asset}"; }
+
+  verify_checksum "${tmp}/checksums.txt" "$asset" "${tmp}/${asset}" ||
+    { rm -rf "$tmp"; die "tenv download failed checksum verification"; }
+
+  tar -xzf "${tmp}/${asset}" -C "${tmp}"
+
+  # The archive ships one binary per tool; the small terraform/terragrunt ones
+  # are the proxies. Overwriting a real binary here is deliberate.
+  install -m 0755 "${tmp}/tenv" "${BIN_DIR}/tenv"
+  install -m 0755 "${tmp}/terraform" "${BIN_DIR}/terraform"
+  install -m 0755 "${tmp}/terragrunt" "${BIN_DIR}/terragrunt"
+  printf '%s' "$TENV_VERSION" >"$TENV_MARKER"
+  rm -rf "$tmp"
+
+  persist_path
+  INSTALLED_ANY=1
+  pass "installed tenv ${TENV_VERSION} and its terraform/terragrunt proxies"
+}
+
+seed_terraform() {
+  local dest="${TENV_STORE}/Terraform/${TF_VERSION}/terraform"
+  local zip base tmp
+
+  if [ -x "$dest" ] && [ "$("$dest" version 2>/dev/null | first_version || true)" = "$TF_VERSION" ]; then
+    pass "terraform ${TF_VERSION} already in tenv's store (${TENV_STORE})"
+    return
+  fi
+
+  zip="terraform_${TF_VERSION}_${OS}_${ARCH}.zip"
+  base="https://releases.hashicorp.com/terraform/${TF_VERSION}"
+  tmp="$(mktemp -d)"
+
+  step "seeding terraform ${TF_VERSION} into tenv (${OS}/${ARCH}, ~30 MB, one time)"
   download "${base}/terraform_${TF_VERSION}_SHA256SUMS" "${tmp}/SHA256SUMS" ||
     { rm -rf "$tmp"; die "could not download ${base}/terraform_${TF_VERSION}_SHA256SUMS — is outbound HTTPS to releases.hashicorp.com allowed?"; }
   download "${base}/${zip}" "${tmp}/${zip}" ||
@@ -104,19 +185,28 @@ install_terraform() {
     { rm -rf "$tmp"; die "terraform download failed checksum verification"; }
 
   unzip -q -o "${tmp}/${zip}" -d "$tmp"
-  install -m 0755 "${tmp}/terraform" "${BIN_DIR}/terraform"
+  mkdir -p "${TENV_STORE}/Terraform/${TF_VERSION}"
+  install -m 0755 "${tmp}/terraform" "$dest"
   rm -rf "$tmp"
-  persist_path
+
   INSTALLED_ANY=1
+  pass "terraform ${TF_VERSION} seeded in ${TENV_STORE}"
 }
 
-install_terragrunt() {
-  local asset="terragrunt_${OS}_${ARCH}"
-  local base="https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VERSION}"
-  local tmp
+seed_terragrunt() {
+  local dest="${TENV_STORE}/Terragrunt/${TG_VERSION}/terragrunt"
+  local asset base tmp
+
+  if [ -x "$dest" ] && [ "$("$dest" --version 2>/dev/null | first_version || true)" = "$TG_VERSION" ]; then
+    pass "terragrunt ${TG_VERSION} already in tenv's store (${TENV_STORE})"
+    return
+  fi
+
+  asset="terragrunt_${OS}_${ARCH}"
+  base="https://github.com/gruntwork-io/terragrunt/releases/download/v${TG_VERSION}"
   tmp="$(mktemp -d)"
 
-  step "downloading terragrunt v${TG_VERSION} (${OS}/${ARCH}, ~20 MB)"
+  step "seeding terragrunt ${TG_VERSION} into tenv (${OS}/${ARCH}, ~20 MB, one time)"
   download "${base}/SHA256SUMS" "${tmp}/SHA256SUMS" ||
     { rm -rf "$tmp"; die "could not download ${base}/SHA256SUMS — is outbound HTTPS to github.com allowed?"; }
   download "${base}/${asset}" "${tmp}/${asset}" ||
@@ -125,10 +215,38 @@ install_terragrunt() {
   verify_checksum "${tmp}/SHA256SUMS" "$asset" "${tmp}/${asset}" ||
     { rm -rf "$tmp"; die "terragrunt download failed checksum verification"; }
 
-  install -m 0755 "${tmp}/${asset}" "${BIN_DIR}/terragrunt"
+  mkdir -p "${TENV_STORE}/Terragrunt/${TG_VERSION}"
+  install -m 0755 "${tmp}/${asset}" "$dest"
   rm -rf "$tmp"
-  persist_path
+
   INSTALLED_ANY=1
+  pass "terragrunt ${TG_VERSION} seeded in ${TENV_STORE}"
+}
+
+# Run the proxies exactly as an attendee will: from this repository, with the
+# version files present.
+verify_proxies() {
+  local out got
+
+  export PATH="${BIN_DIR}:${PATH}"
+
+  if ! out="$("${BIN_DIR}/terraform" version 2>&1)"; then
+    die "tenv could not run terraform ${TF_VERSION}: $(printf '%s\n' "$out" | tail -1)"
+  fi
+  got="$(printf '%s\n' "$out" | first_version)"
+  if [ "$got" != "$TF_VERSION" ]; then
+    die "terraform resolved to ${got}, expected ${TF_VERSION}. Check .terraform-version and that ${TENV_STORE} is writable."
+  fi
+  pass "terraform ${got} runs through tenv (${BIN_DIR}/terraform)"
+
+  if ! out="$("${BIN_DIR}/terragrunt" --version 2>&1)"; then
+    die "tenv could not run terragrunt ${TG_VERSION}: $(printf '%s\n' "$out" | tail -1)"
+  fi
+  got="$(printf '%s\n' "$out" | first_version)"
+  if [ "$got" != "$TG_VERSION" ]; then
+    die "terragrunt resolved to ${got}, expected ${TG_VERSION}. Check .terragrunt-version and that ${TENV_STORE} is writable."
+  fi
+  pass "terragrunt ${got} runs through tenv (${BIN_DIR}/terragrunt)"
 }
 
 printf '\nPreparing this machine for the Terragrunt workshop...\n\n'
@@ -139,40 +257,12 @@ ARCH="$(detect_arch)" || die "unsupported architecture: $(uname -m)"
 ensure_path
 ensure_command curl
 ensure_command unzip
+ensure_command tar
 
-# Terraform ---------------------------------------------------------------
-current=""
-if command -v terraform >/dev/null 2>&1; then
-  # A broken shim (asdf/mise with nothing installed) exits non-zero; treat it
-  # as "not installed" instead of aborting the whole script.
-  current="$(terraform version 2>/dev/null | first_version || true)"
-fi
-
-if [ -n "$current" ] && version_ge "$current" "$TGW_MIN_TERRAFORM"; then
-  pass "terraform ${current} already installed ($(command -v terraform))"
-else
-  if [ -n "$current" ]; then
-    warn "terraform ${current} is older than ${TGW_MIN_TERRAFORM}"
-  fi
-  install_terraform
-  pass "terraform $(terraform version | first_version) installed to ${BIN_DIR}"
-fi
-
-# Terragrunt --------------------------------------------------------------
-current=""
-if command -v terragrunt >/dev/null 2>&1; then
-  current="$(terragrunt --version 2>/dev/null | first_version || true)"
-fi
-
-if [ -n "$current" ] && version_ge "$current" "$TGW_MIN_TERRAGRUNT"; then
-  pass "terragrunt ${current} already installed ($(command -v terragrunt))"
-else
-  if [ -n "$current" ]; then
-    warn "terragrunt ${current} is older than ${TGW_MIN_TERRAGRUNT}"
-  fi
-  install_terragrunt
-  pass "terragrunt $(terragrunt --version | first_version) installed to ${BIN_DIR}"
-fi
+install_tenv
+seed_terraform
+seed_terragrunt
+verify_proxies
 
 # Final word --------------------------------------------------------------
 bash "${TGW_REPO_ROOT}/scripts/check.sh"
