@@ -1,127 +1,421 @@
-# Terragrunt Workshop
+# Terragrunt Workshop, step by step
 
 <walkthrough-tutorial-duration duration="120"></walkthrough-tutorial-duration>
 
-Two hours, six chapters, four units. You start with duplicated Terraform and
-finish with one shared configuration file that owns the backend, the
-providers, and the version pins.
+Two hours. You start with duplicated Terraform and finish with four units
+that share one configuration file. Everything runs on this machine: the labs
+use the `hashicorp/random` provider, so no cloud account is needed.
 
-**No cloud account is needed.** Every lab uses the `hashicorp/random`
-provider, so nothing is created outside this machine.
+You need Terraform basics (a module, a variable, `plan` and `apply`). You do
+**not** need to know Terragrunt; this panel teaches it.
 
-This panel is the short version: the commands for each step, in order. Each
-step opens the full chapter in the editor, which has the explanations, the
-diffs, and the exercises.
+Each step ends with a link that opens the matching chapter in the editor. The
+panel is the short version; the chapter is the long explanation.
 
 ## 1. Install the tools (5 min)
 
 ```sh
 make bootstrap
+export PATH="$HOME/.local/bin:$PATH"
 make check
 ```
 
-Two `ok` lines means you are ready. `make bootstrap` is safe to re-run.
+`make bootstrap` downloads the pinned Terraform and Terragrunt into
+`~/.local/bin` and verifies their checksums. The `export` is for this
+terminal only; new terminals read it from your shell rc.
+
+Two green `ok` lines means you are ready.
 
 <walkthrough-editor-open-file filePath="docs/01-setup.md">Open chapter 1 — Setup</walkthrough-editor-open-file>
 
 ## 2. See the problem (10 min)
 
-Two root modules that were copied from each other. Diff them:
+`baseline/` is plain Terraform: two root modules, `dev` and `prod`, copied
+from each other. Diff them:
 
 ```sh
 cd "$(git rev-parse --show-toplevel)"
 diff -u baseline/dev/main.tf baseline/prod/main.tf
 ```
 
-Then deploy both, exactly as a team would have done the first time:
+Then deploy both, the way a team would have the first time:
 
 ```sh
 cd "$(git rev-parse --show-toplevel)/baseline/dev"
 terraform init
 terraform apply -auto-approve
+terraform output -raw name
 ```
 
 ```sh
 cd "$(git rev-parse --show-toplevel)/baseline/prod"
 terraform init
 terraform apply -auto-approve
+terraform output -raw name
 ```
 
-The diff is two lines today. The point is that nobody notices when it
-becomes five.
+Two different names, two copies of the same configuration. The diff is two
+lines today. Nobody notices when it becomes five.
 
 <walkthrough-editor-open-file filePath="docs/00-the-problem.md">Open chapter 0 — The problem</walkthrough-editor-open-file>
 
 ## 3. Your first unit (17 min)
 
-Write `live/dev/hello/terragrunt.hcl` as the chapter shows, then:
+Terragrunt is a **wrapper**, not a new language. A *unit* is a directory with
+a `terragrunt.hcl` file. That file says:
+
+- where the Terraform code is (`terraform.source`)
+- what values to pass to it (`inputs`)
+- how to configure state and providers (step 4)
+
+Create the directory:
+
+```sh
+mkdir -p "$(git rev-parse --show-toplevel)/live/dev/hello"
+```
+
+In the editor's file tree, create `live/dev/hello/terragrunt.hcl`:
+
+```hcl
+terraform {
+  source = "${get_repo_root()}/modules/hello"
+}
+
+inputs = {
+  name = "hello"
+  env  = "dev"
+}
+```
+
+`get_repo_root()` is the top of this git checkout, so the path works from any
+directory. `inputs` are just Terraform variables: `modules/hello` declares
+`name` and `env` and creates a `random_pet`.
+
+Run it:
 
 ```sh
 cd "$(git rev-parse --show-toplevel)/live/dev/hello"
 terragrunt init
-terragrunt apply -auto-approve
-terragrunt output -raw name
-ls
+terragrunt plan
+terragrunt apply
+terragrunt output
 ```
 
-`ls` is the interesting command here: there is no `terraform.tfstate` next to
-the unit. That missing state is what the next chapter fixes.
+Terragrunt copies `modules/hello` into `.terragrunt-cache`, generates a few
+files there, and then calls Terraform. `apply` asks for confirmation exactly
+like Terraform; type `yes`.
+
+Look at the directory:
+
+```sh
+ls -a
+```
+
+There is **no state file** next to `terragrunt.hcl`. Without a backend,
+Terraform keeps state inside the cache. That is the hook for step 4.
+
+Now add production. Create `live/prod/hello/terragrunt.hcl` — the same file
+with one different word:
+
+```sh
+mkdir -p "$(git rev-parse --show-toplevel)/live/prod/hello"
+```
+
+```hcl
+terraform {
+  source = "${get_repo_root()}/modules/hello"
+}
+
+inputs = {
+  name = "hello"
+  env  = "prod"
+}
+```
+
+```sh
+cd "$(git rev-parse --show-toplevel)/live/prod/hello"
+terragrunt init
+terragrunt apply
+terragrunt output -raw name
+```
+
+Different name, because each unit has its own state.
 
 <walkthrough-editor-open-file filePath="docs/02-first-unit.md">Open chapter 2 — Your first unit</walkthrough-editor-open-file>
 
-## 4. DRY with includes (20 min)
+## 4. One root file, many units (20 min)
 
-`root.hcl` now owns the backend, the providers, the versions, and the shared
-inputs, so the two environment units are identical:
+The two unit files repeat the provider versions, the provider block, and the
+backend. Every new unit would copy them again.
+
+Create `live/root.hcl`:
+
+```hcl
+locals {
+  # path_relative_to_include() returns e.g. "dev/hello",
+  # so the first path segment is the environment.
+  env = element(split("/", path_relative_to_include()), 0)
+}
+
+generate "versions" {
+  path      = "versions.tf"
+  if_exists = "overwrite"
+
+  contents = <<EOT
+terraform {
+  required_version = ">= 1.6"
+
+  required_providers {
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
+  }
+}
+EOT
+}
+
+generate "provider" {
+  path      = "provider.tf"
+  if_exists = "overwrite"
+
+  contents = <<EOT
+provider "random" {}
+EOT
+}
+
+remote_state {
+  backend = "local"
+
+  generate = {
+    path      = "backend.tf"
+    if_exists = "overwrite"
+  }
+
+  config = {
+    path = "${get_terragrunt_dir()}/terraform.tfstate"
+  }
+}
+
+inputs = {
+  env = local.env
+}
+```
+
+Now replace **both** unit files with this exact content, byte for byte:
+
+```hcl
+include "root" {
+  path = find_in_parent_folders("root.hcl")
+}
+
+terraform {
+  source = "${get_repo_root()}/modules/hello"
+}
+
+inputs = {
+  name = "hello"
+}
+```
+
+`env` is gone from the unit. It is computed in `root.hcl` from the directory:
+`path_relative_to_include()` returns `dev/hello` or `prod/hello`, and we take
+the first segment.
+
+See the merge before running anything:
+
+```sh
+cd "$(git rev-parse --show-toplevel)/live/dev/hello"
+terragrunt render
+```
+
+`render` prints the final configuration. Look for `env = "dev"`, the absolute
+state path, and the generated files. It is the best debugging command in
+Terragrunt.
+
+The backend changed, so throw away the step-3 state (the resources are
+disposable):
 
 ```sh
 cd "$(git rev-parse --show-toplevel)"
-diff -u live/dev/hello/terragrunt.hcl live/prod/hello/terragrunt.hcl
+rm -rf live/dev/hello/.terragrunt-cache live/prod/hello/.terragrunt-cache
 ```
 
-No output from `diff` is the goal. Then apply both units:
+Apply both:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/live/dev/hello" && terragrunt apply -auto-approve
-cd "$(git rev-parse --show-toplevel)/live/prod/hello" && terragrunt apply -auto-approve
+cd "$(git rev-parse --show-toplevel)/live/dev/hello"
+terragrunt apply -auto-approve
 ```
+
+```sh
+cd "$(git rev-parse --show-toplevel)/live/prod/hello"
+terragrunt apply -auto-approve
+```
+
+State is now durable and lives next to each unit:
+
+```sh
+cd "$(git rev-parse --show-toplevel)"
+ls live/dev/hello live/prod/hello
+```
+
+Prove there is no duplication left:
+
+```sh
+diff live/dev/hello/terragrunt.hcl live/prod/hello/terragrunt.hcl
+```
+
+No output: identical files, different environments, different state.
 
 <walkthrough-editor-open-file filePath="docs/03-dry-with-includes.md">Open chapter 3 — DRY with includes</walkthrough-editor-open-file>
 
-## 5. Dependencies (20 min)
+## 5. Units that talk to each other (20 min)
 
-`app` reads `hello`'s output. Terragrunt runs the dependency first, and
-`mock_outputs` keeps `plan` working before `hello` has ever been applied:
+`modules/app` takes a `prefix` and appends a random word. It should use
+`hello`'s output, from another unit.
+
+Create `live/dev/app/terragrunt.hcl`:
+
+```sh
+mkdir -p "$(git rev-parse --show-toplevel)/live/dev/app"
+```
+
+```hcl
+include "root" {
+  path = find_in_parent_folders("root.hcl")
+}
+
+terraform {
+  source = "${get_repo_root()}/modules/app"
+}
+
+dependency "hello" {
+  config_path = "../hello"
+}
+
+inputs = {
+  prefix = dependency.hello.outputs.name
+}
+```
+
+`config_path` is relative to this unit, so `../hello` is `live/dev/hello`.
+
+Now simulate a teammate's fresh checkout — no state anywhere:
+
+```sh
+cd "$(git rev-parse --show-toplevel)"
+make clean
+cd live
+terragrunt run --all --non-interactive -- plan
+```
+
+`hello` plans fine. `app` fails:
+
+```
+... but detected no outputs.
+Either the target module has not been applied yet, or the module has no outputs.
+```
+
+That is not a bug. Terragrunt refuses to plan with a value it does not know.
+Give it a stand-in for dry runs by adding two attributes to the dependency:
+
+```hcl
+dependency "hello" {
+  config_path = "../hello"
+
+  mock_outputs = {
+    name = "mock-hello"
+  }
+
+  mock_outputs_allowed_terraform_commands = ["validate", "plan"]
+}
+```
+
+Run the same plan again. All four units plan, and `app` uses `mock-hello`.
+
+Create `live/prod/app/terragrunt.hcl` with the same content as the dev file,
+including the mocks; `../hello` resolves relative to that file, so it means
+`live/prod/hello`.
+
+```sh
+mkdir -p "$(git rev-parse --show-toplevel)/live/prod/app"
+```
+
+Apply everything:
 
 ```sh
 cd "$(git rev-parse --show-toplevel)/live"
-terragrunt run --all --non-interactive -- plan
 terragrunt run --all --non-interactive -- apply
+```
+
+Watch the order: `hello` before `app`, in both environments, with no order
+declared anywhere. Confirm the mock is gone:
+
+```sh
 terragrunt output --working-dir dev/app
 ```
 
+`prefix` is now the real `hello-...` name. Terragrunt uses mocks only when
+real outputs do not exist.
+
 <walkthrough-editor-open-file filePath="docs/04-dependencies.md">Open chapter 4 — Dependencies</walkthrough-editor-open-file>
 
-## 6. Orchestration (20 min, optional)
+## 6. Run the graph (20 min, optional)
+
+Terragrunt knows the whole repository from the files alone.
 
 ```sh
 cd "$(git rev-parse --show-toplevel)/live"
 terragrunt find
+```
+
+`find` lists the four units. Now the graph:
+
+```sh
 terragrunt dag graph
+```
+
+It prints DOT; pipe it to `dot -Tsvg > /tmp/graph.svg` if you have graphviz.
+`app` depends on `hello`, so `hello` runs first.
+
+```sh
 terragrunt run --all --non-interactive -- plan
 ```
 
-`find` lists the units, `dag graph` prints the dependency graph as DOT, and
-`run --all` executes in that order. The chapter also covers `--filter`.
+Only production:
+
+```sh
+terragrunt run --all --non-interactive --filter 'prod/**' -- plan
+```
+
+`run --all` is the CI command: one invocation, correct order, one exit code.
 
 <walkthrough-editor-open-file filePath="docs/05-orchestration.md">Open chapter 5 — Orchestration</walkthrough-editor-open-file>
 
-## 7. Backends and clean-up (15 min, optional)
+## 7. Real backends, then clean up (15 min, optional)
 
-Chapter 6 swaps the local backend for S3 in a single block. The lab stays
-local; this is the production conversation.
+The lab uses `backend = "local"` so nothing leaves this machine. In production
+the same block is S3, and nothing else in the repository changes:
 
-When you are done, remove everything the workshop created:
+```hcl
+remote_state {
+  backend = "s3"
+
+  config = {
+    bucket         = "acme-terraform-state"
+    key            = "${path_relative_to_include()}/terraform.tfstate"
+    region         = "eu-west-1"
+    dynamodb_table = "terraform-locks"
+    encrypt        = true
+  }
+}
+```
+
+`path_relative_to_include()` gives every unit a unique key, which is why one
+`root.hcl` works for all of them.
+
+Clean up:
 
 ```sh
 cd "$(git rev-parse --show-toplevel)/live"
@@ -133,21 +427,21 @@ cd "$(git rev-parse --show-toplevel)"
 make clean
 ```
 
+Destroy runs in reverse: `app` before `hello`.
+
 <walkthrough-editor-open-file filePath="docs/06-backends.md">Open chapter 6 — Backends</walkthrough-editor-open-file>
 
 ## Wrap-up
 
 <walkthrough-conclusion-trophy></walkthrough-conclusion-trophy>
 
-You now have four units, two environments, one `root.hcl`, and one state file
-per unit. That is the whole production pattern; everything else is
-increments.
+You built four units, two environments, one `root.hcl`, and one state file per
+unit. That is the production pattern: units are cheap, so you can afford one
+per service *and* per environment.
 
-Keep the cheat sheet open:
+If you fall behind, `make solution CH=03` (or `02`, `04`, `05`) restores
+`live/` to the end of that chapter.
 
 <walkthrough-editor-open-file filePath="docs/cheat-sheet.md">Open the cheat sheet</walkthrough-editor-open-file>
-
-If you fall behind at any point, `make solution CH=03` (or `02`, `04`, `05`)
-restores `live/` to the end of that chapter.
 
 <walkthrough-editor-open-file filePath="docs/troubleshooting.md">Open the troubleshooting guide</walkthrough-editor-open-file>

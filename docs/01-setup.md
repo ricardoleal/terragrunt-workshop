@@ -27,6 +27,7 @@ make check
 
 ```bash
 make bootstrap
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
 That works on macOS, Linux, Cloud Shell and Cloud Workstations. It downloads
@@ -34,6 +35,10 @@ the versions pinned in `mise.toml` into `~/.local/bin`, verifies the SHA256
 checksums, and makes sure that directory is on your `PATH`. On a fresh Cloud
 Shell VM the check above fails because Terraform is not preinstalled; this is
 the command that fixes it.
+
+The `export` is only for the terminal that ran the bootstrap. New terminals
+read it from your shell rc, and every `make` target adds the directory
+itself.
 
 If you would rather install by hand:
 

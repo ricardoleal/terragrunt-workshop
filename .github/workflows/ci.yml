@@ -37,6 +37,9 @@ jobs:
       - name: Validate every unit in the reference solution
         run: make validate
 
+      - name: Validate the Cloud Shell tutorial
+        run: make tutorial-check
+
   bootstrap:
     name: Bootstrap on a bare machine
     runs-on: ubuntu-latest

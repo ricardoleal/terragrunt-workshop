@@ -31,13 +31,17 @@ cp -R solutions/04-dependencies/. live/
 
 ### `terragrunt: command not found` right after installing
 
-Your shell has a stale PATH. Open a new terminal, or:
+The bootstrap writes `~/.local/bin` to your shell rc, but the shell you ran it
+from has already read that file. Either open a new terminal or run:
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
 hash -r            # bash
 rehash             # zsh
 ```
+
+`make` targets do not need this: the Makefile puts `~/.local/bin` first for
+every recipe.
 
 ### `make bootstrap` fails while downloading
 

@@ -5,6 +5,15 @@ set -euo pipefail
 # shellcheck source=scripts/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+# `make bootstrap` installs here. Include it even when the interactive shell
+# has not picked up the new PATH yet: that needs a new terminal or an export,
+# and the check should still tell the truth in the meantime.
+case ":${PATH}:" in
+  *":${HOME}/.local/bin:"*) ;;
+  *) PATH="${HOME}/.local/bin:${PATH}" ;;
+esac
+export PATH
+
 ok=0
 
 note() { printf '  %s\n' "$1"; }
@@ -13,31 +22,47 @@ fail() { printf '  \033[31mFAIL\033[0m %s\n' "$1"; ok=1; }
 
 printf '\nChecking your workshop prerequisites...\n\n'
 
+# Terraform ---------------------------------------------------------------
 if command -v terraform >/dev/null 2>&1; then
-  tf_version="$(terraform version | first_version)"
-  if version_ge "$tf_version" "$TGW_MIN_TERRAFORM"; then
-    pass "terraform $tf_version (need >= $TGW_MIN_TERRAFORM)"
+  # Never let a broken binary abort the script with no explanation: capture
+  # its output and report what actually happened.
+  if tf_out="$(terraform version 2>&1)"; then
+    tf_version="$(printf '%s\n' "$tf_out" | first_version)"
+    if [ -z "$tf_version" ]; then
+      fail "terraform at $(command -v terraform) printed no version: $(printf '%s\n' "$tf_out" | head -1)"
+    elif version_ge "$tf_version" "$TGW_MIN_TERRAFORM"; then
+      pass "terraform $tf_version (need >= $TGW_MIN_TERRAFORM)"
+    else
+      fail "terraform $tf_version is too old (need >= $TGW_MIN_TERRAFORM)"
+    fi
   else
-    fail "terraform $tf_version is too old (need >= $TGW_MIN_TERRAFORM)"
+    fail "terraform at $(command -v terraform) failed: $(printf '%s\n' "$tf_out" | head -1)"
   fi
 else
-  fail "terraform not found on PATH"
+  fail "terraform not found on PATH (also checked ~/.local/bin)"
 fi
 
+# Terragrunt --------------------------------------------------------------
 if command -v terragrunt >/dev/null 2>&1; then
-  tg_version="$(terragrunt --version | first_version)"
-  if version_ge "$tg_version" "$TGW_MIN_TERRAGRUNT"; then
-    pass "terragrunt $tg_version (need >= $TGW_MIN_TERRAGRUNT)"
+  if tg_out="$(terragrunt --version 2>&1)"; then
+    tg_version="$(printf '%s\n' "$tg_out" | first_version)"
+    if [ -z "$tg_version" ]; then
+      fail "terragrunt at $(command -v terragrunt) printed no version: $(printf '%s\n' "$tg_out" | head -1)"
+    elif version_ge "$tg_version" "$TGW_MIN_TERRAGRUNT"; then
+      pass "terragrunt $tg_version (need >= $TGW_MIN_TERRAGRUNT)"
+    else
+      fail "terragrunt $tg_version is too old (need >= $TGW_MIN_TERRAGRUNT)"
+    fi
   else
-    fail "terragrunt $tg_version is too old (need >= $TGW_MIN_TERRAGRUNT)"
+    fail "terragrunt at $(command -v terragrunt) failed: $(printf '%s\n' "$tg_out" | head -1)"
   fi
 else
-  fail "terragrunt not found on PATH"
+  fail "terragrunt not found on PATH (also checked ~/.local/bin)"
 fi
 
 # OpenTofu is optional. Report it if present so the instructor knows.
-if command -v tofu >/dev/null 2>&1; then
-  note "tofu $(tofu version | first_version) also found (we use terraform by default)"
+if command -v tofu >/dev/null 2>&1 && tofu_out="$(tofu version 2>&1)"; then
+  note "tofu $(printf '%s\n' "$tofu_out" | first_version) also found (we use terraform by default)"
 fi
 
 if [ "$ok" -ne 0 ]; then

@@ -24,13 +24,17 @@ provider, so you can complete the whole workshop offline after the first
 The button above gives you a free Google Cloud Shell VM with the repository
 already cloned, the editor open on the repo, and a step-by-step panel on the
 right that follows the chapters. It needs no cloud project and no billing.
-Then:
+
+The badge clones into `~/cloudshell_open/terragrunt-workshop` and opens the
+terminal there. Then:
 
 ```bash
-cd ~/terragrunt-workshop
-make bootstrap     # installs terraform + terragrunt into ~/.local/bin
+make bootstrap
+export PATH="$HOME/.local/bin:$PATH"   # or open a new terminal
 make check
 ```
+
+(If you cloned by hand instead, `cd ~/terragrunt-workshop` first.)
 
 Work through the panel on the right: each step copies its commands straight
 into the terminal and opens the matching chapter in the editor. If you close
@@ -77,6 +81,7 @@ Clone, then let the repository install the pinned versions:
 git clone git@github.com:ricardoleal/terragrunt-workshop.git
 cd terragrunt-workshop
 make bootstrap     # installs terraform + terragrunt into ~/.local/bin
+export PATH="$HOME/.local/bin:$PATH"   # or open a new terminal
 make check
 ```
 
@@ -129,7 +134,7 @@ Reference material you will keep coming back to:
 - [`docs/cheat-sheet.md`](docs/cheat-sheet.md) — commands and HCL blocks on one page
 - [`docs/troubleshooting.md`](docs/troubleshooting.md) — every error the labs can produce
 - [`docs/platforms.md`](docs/platforms.md) — local, Cloud Shell and Workstations setup
-- [`docs/cloudshell-tutorial.md`](docs/cloudshell-tutorial.md) — the Cloud Shell sidebar version
+- [`docs/cloudshell-tutorial.md`](docs/cloudshell-tutorial.md) — the step-by-step Cloud Shell sidebar
 - [`docs/instructor-guide.md`](docs/instructor-guide.md) — for whoever is running the session
 
 ---
@@ -138,7 +143,8 @@ Reference material you will keep coming back to:
 
 1. Work in `live/`. It starts almost empty; you fill it in chapter by chapter.
 2. Type the files yourself rather than copy-pasting. It is a two-hour
-   workshop and the muscle memory is the point.
+   workshop and the muscle memory is the point. If you get stuck in Cloud
+   Shell, the sidebar shows the same files step by step.
 3. Commit after each chapter if you like. Your git history becomes your
    own record of the workshop.
 4. If you fall behind, catch up in one command:

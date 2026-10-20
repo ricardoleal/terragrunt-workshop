@@ -15,6 +15,17 @@ TG_VERSION="$(pinned_version terragrunt)"
 TF_VERSION="${TF_VERSION:-1.16.4}"
 TG_VERSION="${TG_VERSION:-1.1.6}"
 
+# Remember whether the shell that called us already knew about BIN_DIR. We can
+# export PATH for this process, but not for the terminal the user is typing in.
+PATH_HAD_BIN=0
+case ":${PATH}:" in
+  *":${BIN_DIR}:"*) PATH_HAD_BIN=1 ;;
+esac
+
+# Set when we download a tool, so the closing hint only appears when there is
+# something new to pick up.
+INSTALLED_ANY=0
+
 step() { printf '  ..   %s\n' "$1"; }
 pass() { printf '  ok   %s\n' "$1"; }
 warn() { printf '  !!   %s\n' "$1"; }
@@ -45,7 +56,7 @@ path_block() {
 # the tools never get their dotfiles edited.
 persist_path() {
   local marker="# >>> terragrunt-workshop bootstrap >>>"
-  local rc found=0 created=0
+  local rc found=0
 
   for rc in "${HOME}/.bashrc" "${HOME}/.zshrc"; do
     # Only touch shells the user actually has.
@@ -54,18 +65,14 @@ persist_path() {
     grep -qF "$marker" "$rc" && continue
     printf '\n' >>"$rc"
     path_block >>"$rc"
-    created=1
+    step "added ${BIN_DIR} to PATH in ${rc}"
   done
 
   # Brand new container with no rc files at all: leave something behind.
   if [ "$found" -eq 0 ]; then
     rc="${HOME}/.bashrc"
     path_block >"$rc"
-    created=1
-  fi
-
-  if [ "$created" -eq 1 ]; then
-    warn "added ${BIN_DIR} to PATH in your shell rc (takes effect in new shells; this one is already updated)"
+    step "added ${BIN_DIR} to PATH in ${rc}"
   fi
 }
 
@@ -100,6 +107,7 @@ install_terraform() {
   install -m 0755 "${tmp}/terraform" "${BIN_DIR}/terraform"
   rm -rf "$tmp"
   persist_path
+  INSTALLED_ANY=1
 }
 
 install_terragrunt() {
@@ -120,6 +128,7 @@ install_terragrunt() {
   install -m 0755 "${tmp}/${asset}" "${BIN_DIR}/terragrunt"
   rm -rf "$tmp"
   persist_path
+  INSTALLED_ANY=1
 }
 
 printf '\nPreparing this machine for the Terragrunt workshop...\n\n'
@@ -167,3 +176,10 @@ fi
 
 # Final word --------------------------------------------------------------
 bash "${TGW_REPO_ROOT}/scripts/check.sh"
+
+if [ "$INSTALLED_ANY" -eq 1 ] && [ "$PATH_HAD_BIN" -eq 0 ]; then
+  printf '  !!   %s is not on PATH in this terminal yet.\n' "$BIN_DIR"
+  printf '       New terminals pick it up from your shell rc. To use it here:\n\n'
+  # shellcheck disable=SC2016
+  printf '         export PATH="$HOME/.local/bin:$PATH"\n\n'
+fi

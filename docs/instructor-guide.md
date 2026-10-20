@@ -15,6 +15,10 @@ For whoever is running the session. Attendees do not need this file.
       Attendees then run `make bootstrap` and `make check`. See
       [`platforms.md`](platforms.md) for the details, including what survives
       a reconnect.
+- [ ] Walk the sidebar yourself once, end to end. It is the guided path
+      attendees will follow, with every file and command. `make
+      tutorial-check` validates its snippets in CI, so if you edit the
+      solutions, run it before publishing.
 - [ ] Confirm the room has working internet for the first
       `terraform init` (provider download, ~5 MB). After that the labs are
       offline-capable.

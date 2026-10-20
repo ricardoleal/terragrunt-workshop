@@ -1,9 +1,14 @@
 SHELL := /bin/bash
 
+# `make bootstrap` installs the tools here. Put that directory first so every
+# target works even in a shell that has not re-read its rc file since the
+# install (a new PATH only reaches new terminals).
+export PATH := $(HOME)/.local/bin:$(PATH)
+
 # `make solution CH=04` restores live/ to the end of chapter 4.
 CH ?=
 
-.PHONY: help bootstrap check fmt fmt-check validate solution clean
+.PHONY: help bootstrap check fmt fmt-check validate solution clean tutorial-check
 
 help:
 	@echo ""
@@ -12,6 +17,7 @@ help:
 	@echo "  make fmt              format every terragrunt.hcl file"
 	@echo "  make fmt-check        fail if anything is unformatted (used by CI)"
 	@echo "  make validate         validate the reference solution"
+	@echo "  make tutorial-check   validate the Cloud Shell sidebar snippets"
 	@echo "  make solution CH=04   reset live/ to the end of chapter 04"
 	@echo "                        chapters: 02, 03, 04, 05"
 	@echo "  make clean            remove caches and state files"
@@ -31,6 +37,9 @@ fmt-check:
 
 validate:
 	@cd solutions/05-final && terragrunt run --all --non-interactive -- validate
+
+tutorial-check:
+	@python3 scripts/check-tutorial.py
 
 # Restore live/ from a chapter snapshot. This DELETES local changes in live/.
 solution:
