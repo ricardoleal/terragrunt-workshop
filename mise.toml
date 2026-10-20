@@ -1,0 +1,5 @@
+# Optional: if you use mise (https://mise.jdx.dev), `mise install` gives you
+# exactly the versions this workshop was tested against.
+[tools]
+terraform = "1.16.4"
+terragrunt = "1.1.6"

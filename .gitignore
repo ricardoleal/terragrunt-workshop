@@ -1,0 +1,19 @@
+# ---------------------------------------------------------------
+# Terragrunt / Terraform artifacts
+# ---------------------------------------------------------------
+.terragrunt-cache/
+.terraform/
+.terraform.lock.hcl
+
+# State files stay on your machine, never in git.
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+
+# ---------------------------------------------------------------
+# Editors and OS noise
+# ---------------------------------------------------------------
+.DS_Store
+.idea/
+.vscode/
+*.swp

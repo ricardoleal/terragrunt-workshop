@@ -1,0 +1,212 @@
+# Running this workshop in the cloud
+
+The workshop runs unchanged in three environments. All of them use the same
+repository, the same six chapters, and the same `make` commands.
+
+|             | Local            | Google Cloud Shell                | Cloud Workstations               |
+| ----------- | ---------------- | --------------------------------- | -------------------------------- |
+| Setup       | `make bootstrap` | `make bootstrap`                  | GCP project + workstation config |
+| Cost        | Free             | Free (quotas apply)               | Paid, per running hour           |
+| Editor      | Your own         | Browser (Code OSS)                | Browser (Code OSS) or JetBrains  |
+| Persistence | Your disk        | 5 GB `$HOME`, survives VM discard | Persistent home disk             |
+| Best for    | Everyday work    | Public workshops                  | Company onboarding               |
+
+Nothing in the labs needs a cloud account, because the modules only use the
+`hashicorp/random` provider.
+
+---
+
+## Google Cloud Shell (recommended for a public workshop)
+
+Cloud Shell gives each attendee a free Debian VM with a browser editor. It is
+the lowest-friction option: no cloud project, no billing, no local install.
+
+### Start
+
+1. Open <https://shell.cloud.google.com> (or use the **Open in Cloud Shell**
+   button in the README, which clones the repository, opens the editor and
+   launches the sidebar tutorial for you).
+2. If you did not use the button:
+
+   ```bash
+   git clone https://github.com/ricardoleal/terragrunt-workshop.git
+   cd terragrunt-workshop
+   cloudshell launch-tutorial docs/cloudshell-tutorial.md
+   ```
+
+3. Install the tools:
+
+   ```bash
+   make bootstrap
+   make check
+   ```
+
+   Terraform is **not** preinstalled in Cloud Shell, so the bootstrap installs
+   both binaries into `$HOME/.local/bin`. It verifies SHA256 checksums and
+   skips anything already installed.
+
+4. Open the editor with `cloudshell edit .`, or click **Open Editor**.
+
+The badge uses these [Open in Cloud Shell](https://cloud.google.com/shell/docs/open-in-cloud-shell)
+parameters: the repo, branch `main`, workspace `.`, the tutorial file, the
+first chapter to open, and `show=ide,terminal`. Because this repository is not
+owned by Google, the session does not get your `gcloud` credentials. That is
+fine: the workshop never calls Google APIs.
+
+### What survives
+
+- `$HOME` is a 5 GB persistent disk. Your clone, the installed binaries and
+  your Terraform state all live there and survive for the next session.
+- The **VM** is discarded after about an hour of inactivity. Anything outside
+  `$HOME` (including `apt` packages) is gone.
+- **Do not use ephemeral mode.** It skips the persistent disk, so the repo and
+  your work vanish when the session ends.
+
+If you come back the next day:
+
+```bash
+cd ~/terragrunt-workshop
+make check
+```
+
+Your Terraform state is in `$HOME`, so it survives too: `terragrunt plan`
+should report no changes for anything you already applied. If `$HOME` really
+was reset (for example you used ephemeral mode), there is nothing to recover.
+Re-clone, run `make bootstrap`, and `terragrunt run --all -- apply` will
+simply create the resources again; they are disposable.
+
+### Install the tools on every session start (optional)
+
+Cloud Shell runs `~/.customize_environment` when the VM boots. It only takes
+effect on the **next** session, which surprises people, so treat it as a
+convenience rather than the primary path:
+
+```bash
+cat > ~/.customize_environment <<'EOF'
+#!/bin/bash
+[ -d "$HOME/terragrunt-workshop" ] && \
+  cd "$HOME/terragrunt-workshop" && \
+  bash scripts/bootstrap.sh >> "$HOME/bootstrap.log" 2>&1
+EOF
+chmod +x ~/.customize_environment
+```
+
+Logs land in `~/bootstrap.log` if something goes wrong.
+
+### The tutorial panel and the editor
+
+The badge opens three things at once: the file tree, a tutorial panel on the
+right, and the terminal at the bottom.
+
+```text
++---------------------------+------------------+
+| docs/02-first-unit.md     | tutorial panel   |
+| (the chapter, editable)   | (step by step)   |
++---------------------------+------------------+
+| terminal (Ctrl+`)                            |
++----------------------------------------------+
+```
+
+- The panel is driven by [`cloudshell-tutorial.md`](cloudshell-tutorial.md).
+  It is deliberately short: each step has the commands and a link that opens
+  the full chapter in the editor. The chapters remain the source of truth.
+- Terminal blocks in the panel are marked `sh`, so they render with a button
+  that copies the command into Cloud Shell. You still press Enter.
+- If you close the panel, reopen it with:
+
+  ```bash
+  cloudshell launch-tutorial docs/cloudshell-tutorial.md
+  ```
+
+- Prefer a plain Markdown preview instead? Open any chapter and press
+  `Ctrl+Shift+V`, then drag the preview tab to the right.
+
+`make solution CH=03` restores `live/` if you fall behind.
+
+---
+
+## Google Cloud Workstations
+
+Cloud Workstations is the managed, persistent option: a per-user container
+running Code OSS or a JetBrains IDE, backed by a persistent home disk. It
+requires a Google Cloud project, the Workstations API, and billing, so it is
+the right choice for company onboarding rather than a public meetup.
+
+### One-time setup (workshop owner)
+
+1. Create a workstation cluster and a workstation configuration in the region
+   closest to your attendees.
+2. Use one of the preconfigured base images, for example:
+
+   ```text
+   us-central1-docker.pkg.dev/cloud-workstations-images/predefined/code-oss:latest
+   ```
+
+3. Keep the default **persistent home directory**. The repository, the
+   installed binaries and Terraform state all live in `$HOME`.
+
+You do not need a custom container image. The bootstrap script installs the
+tools at runtime, and it never requires `sudo`, so it works even when
+`CLOUD_WORKSTATIONS_CONFIG_DISABLE_SUDO` is set.
+
+### Per attendee
+
+```bash
+git clone https://github.com/ricardoleal/terragrunt-workshop.git
+cd terragrunt-workshop
+make bootstrap
+make check
+```
+
+To make it automatic on every workstation start, use the per-user hook. It
+runs as `user`, once per start, before the IDE is fully up:
+
+```bash
+mkdir -p ~/.workstation
+cat > ~/.workstation/customize_environment <<'EOF'
+#!/bin/bash
+[ -d "$HOME/terragrunt-workshop" ] && \
+  cd "$HOME/terragrunt-workshop" && \
+  bash scripts/bootstrap.sh >> "$HOME/bootstrap.log" 2>&1
+EOF
+chmod +x ~/.workstation/customize_environment
+```
+
+Logs: `~/bootstrap.log`, `/var/log/customize_environment`, and the
+workstation's container output logs.
+
+### Two things to know
+
+- **Do not bake the repository into a custom image.** `/home` is mounted at
+  container start and overwrites anything placed there at build time. Use the
+  startup hook instead.
+- **Stop workstations after the session.** You are billed while they run.
+  Configure an idle timeout on the workstation configuration.
+
+---
+
+## Local machine
+
+```bash
+make bootstrap      # only if you don't already have the tools
+make check
+```
+
+If you prefer managing versions yourself, `mise install` uses the same pins
+from `mise.toml`.
+
+---
+
+## Troubleshooting
+
+| Symptom                                                   | Fix                                                                                                                                                                     |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make: command not found`                                 | Cloud images have `make`. Locally, run `bash scripts/bootstrap.sh` and `bash scripts/check.sh` directly.                                                                |
+| `curl: (56)` / timeout during bootstrap                   | Outbound HTTPS to `releases.hashicorp.com` and `github.com` is blocked. Use a proxy, or download the two binaries on another machine and copy them into `~/.local/bin`. |
+| `terragrunt: command not found` in a new terminal         | The bootstrap added `~/.local/bin` to your shell rc. Open a new terminal, or run `export PATH="$HOME/.local/bin:$PATH"`.                                                |
+| Bootstrap says "already installed" but `make check` fails | Another binary earlier in `PATH`. Run `which -a terraform terragrunt`.                                                                                                  |
+| Cloud Shell disconnected mid-chapter                      | Reconnect: `cd ~/terragrunt-workshop && make check`. State is in `$HOME` and survives.                                                                                  |
+| Files disappeared after the session                       | You were in ephemeral mode, or `$HOME` was reset. Re-clone and run `make bootstrap`.                                                                                    |
+| Paste does not work in the browser terminal               | `Ctrl+Shift+V` (Linux/Windows) or `Cmd+V` (macOS).                                                                                                                      |
+| First `terragrunt init` is slow                           | It downloads the `random` provider (~5 MB) once per unit cache. Later runs are fast.                                                                                    |
+| `~/.local/bin` fills up                                   | It holds two binaries (~130 MB total). `make clean` removes caches, not the tools.                                                                                      |

@@ -1,0 +1,145 @@
+# 1. Setup
+
+**Time:** 5 minutes
+
+## Goal
+
+Confirm your tools work, and understand where everything lives before you
+start editing.
+
+## Why it matters
+
+Two people losing ten minutes to a missing binary or a stale Terraform
+version is ten minutes the whole room waits for. This chapter is cheap
+insurance.
+
+## Do this
+
+### 1. Run the check
+
+From the repository root:
+
+```bash
+make check
+```
+
+### 2. Install anything that failed
+
+```bash
+make bootstrap
+```
+
+That works on macOS, Linux, Cloud Shell and Cloud Workstations. It downloads
+the versions pinned in `mise.toml` into `~/.local/bin`, verifies the SHA256
+checksums, and makes sure that directory is on your `PATH`. On a fresh Cloud
+Shell VM the check above fails because Terraform is not preinstalled; this is
+the command that fixes it.
+
+If you would rather install by hand:
+
+```bash
+# macOS
+brew install terraform terragrunt
+
+# Linux (x86_64) — check the docs for arm64 and other architectures
+curl -fsSL -o /tmp/terraform.zip https://releases.hashicorp.com/terraform/1.16.4/terraform_1.16.4_linux_amd64.zip
+sudo unzip -o /tmp/terraform.zip -d /usr/local/bin
+
+curl -fsSL -o /tmp/terragrunt https://github.com/gruntwork-io/terragrunt/releases/download/v1.1.6/terragrunt_linux_amd64
+sudo install -m 0755 /tmp/terragrunt /usr/local/bin/terragrunt
+```
+
+Terragrunt install options, including Windows and asdf: <https://terragrunt.com/getting-started/install/>
+
+For the cloud environments, including what survives a reconnect, see
+[`platforms.md`](platforms.md).
+
+### 3. Tour the repository
+
+```bash
+tree -L 2 -a -I '.git|.terragrunt-cache'
+```
+
+```
+.
+├── baseline/            # plain Terraform: the "before"
+│   ├── dev/main.tf
+│   └── prod/main.tf
+├── docs/                # this workshop
+├── live/                # YOUR workspace — you build here
+│   └── README.md
+├── modules/             # the Terraform code, shared by every unit
+│   ├── app/main.tf
+│   └── hello/main.tf
+├── scripts/             # check.sh, bootstrap.sh and their shared helpers
+├── solutions/           # answer key, one snapshot per chapter
+├── Makefile
+└── mise.toml
+```
+
+Three rules for the rest of the workshop:
+
+1. **Terraform code goes in `modules/`.** You will not edit it today.
+2. **Terragrunt configuration goes in `live/`.** That is your work.
+3. **`solutions/` is the answer key.** Read it if you are stuck; do not
+   edit it.
+
+### 4. Learn the reset button now, before you need it
+
+```bash
+make solution CH=02     # end of chapter 2
+make solution CH=03     # end of chapter 3
+make solution CH=04     # end of chapter 4
+make solution CH=05     # the finished repository
+```
+
+This replaces the contents of `live/` with that chapter's reference
+state. It deletes your uncommitted changes in `live/`. That is the point.
+
+### 5. Know where the answers are in the command line
+
+```bash
+make help
+```
+
+## You should see
+
+```bash
+$ make check
+Checking your workshop prerequisites...
+
+  ok   terraform 1.16.4 (need >= 1.6.0)
+  ok   terragrunt 1.1.6 (need >= 1.0.0)
+
+You are ready. Open docs/00-the-problem.md.
+```
+
+If you also have OpenTofu installed, an extra line tells you so. It is
+informational; the labs use `terraform`.
+
+## One thing to know before chapter 2
+
+Terragrunt never runs Terraform inside your unit directory. It copies the
+module into a hidden cache directory and runs Terraform there:
+
+```
+live/dev/hello/
+├── terragrunt.hcl
+└── .terragrunt-cache/     # a copy of modules/hello, plus state, plus generated files
+```
+
+You will inspect that directory in the next chapter. It explains almost
+every surprising behaviour in this workshop, including where state goes
+and why editing a generated file does nothing.
+
+## If it breaks
+
+| Symptom                                          | Fix                                                                                                                                                   |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make: command not found`                        | No `make`. Run `bash scripts/check.sh` instead; the rest of the workshop still works.                                                                 |
+| `terragrunt: command not found` after installing | Your `PATH` does not include the install directory. `echo $PATH`, then run `export PATH="$HOME/.local/bin:$PATH"` or reinstall to `/usr/local/bin`.   |
+| `make check` says terraform is too old           | You have another Terraform earlier in `PATH`. `which -a terraform` will show it.                                                                      |
+| Clipboard paste does nothing in the browser      | Use `Ctrl+Shift+V` on Linux/Windows or `Cmd+V` on macOS.                                                                                              |
+| `solutions/` is missing                          | You downloaded a ZIP of a single branch instead of cloning. Clone the repository properly — Terragrunt's `get_repo_root()` needs a real git checkout. |
+
+Next: [Your first unit](02-first-unit.md).
