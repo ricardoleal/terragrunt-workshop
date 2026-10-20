@@ -7,8 +7,11 @@ multi-environment repository where the backend, provider versions, and
 shared inputs are defined exactly once.
 
 **No cloud account required.** Every lab uses the tiny `hashicorp/random`
-provider, so you can complete the whole workshop offline after the first
-`terraform init`. Nothing is created outside your laptop.
+provider, and the S3 backend chapter runs against a local emulator
+(`make emulator`) instead of AWS. That emulator is one static binary — no
+Docker, no credentials, no signup — so you can complete the whole workshop
+offline after the first `terraform init`. Nothing is created outside your
+laptop.
 
 > This workshop targets **Terragrunt v1** and **Terraform >= 1.6**. The
 > commands used here (`terragrunt run --all`, `terragrunt find`,
@@ -75,6 +78,11 @@ You need:
 | Terragrunt | >= 1.0 | `terragrunt --version` |
 | Git | any | `git --version` |
 
+Two files at the repository root — `.terraform-version` and
+`.terragrunt-version` — pin the **binaries** for version managers (tenv,
+tfenv, asdf), so every checkout runs the same pair. `make bootstrap` installs
+those same versions for people who manage tools by hand.
+
 Clone, then let the repository install the pinned versions:
 
 ```bash
@@ -84,6 +92,10 @@ make bootstrap     # installs terraform + terragrunt into ~/.local/bin
 export PATH="$HOME/.local/bin:$PATH"   # or open a new terminal
 make check
 ```
+
+Chapter 6 also uses the local S3 emulator. `make emulator` installs it
+(fakecloud + s5cmd, ~80 MB) and starts it; run it now or when you reach the
+chapter. It needs no AWS account and no Docker.
 
 `make bootstrap` is safe to re-run: it verifies SHA256 checksums, skips tools
 that are already new enough, and only touches your shell rc when it actually
@@ -123,11 +135,13 @@ If it prints `FAIL`, fix that before continuing. Chapter 1 has the details.
 | 0:35 | [DRY with includes](docs/03-dry-with-includes.md) | `root.hcl` owns backend, providers, inputs. |
 | 0:55 | [Dependencies](docs/04-dependencies.md) | `app` reads `hello`'s output, with mocks. |
 | 1:15 | [Orchestration](docs/05-orchestration.md) | `run --all`, DAG order, filtering. |
-| 1:35 | [Backends](docs/06-backends.md) | What this looks like with S3, then tear down. |
+| 1:35 | [Backends](docs/06-backends.md) | Swap local state for a real S3 bucket (local emulator), then tear down. |
 | 1:50 | Wrap-up | Cheat sheet, next steps, questions. |
 
 Chapters 5 and 6 are marked **optional** in the docs. If the room is behind,
-stop after chapter 4 and walk through the rest as a demo.
+stop after chapter 4 and walk through the rest as a demo. Chapter 6 needs
+`make emulator`; run it during setup so the ~75 MB download is not part of
+the chapter.
 
 Reference material you will keep coming back to:
 
@@ -150,7 +164,7 @@ Reference material you will keep coming back to:
 4. If you fall behind, catch up in one command:
 
    ```bash
-   make solution CH=03     # 02, 03, 04 or 05
+   make solution CH=03     # 02, 03, 04, 05 or 06
    ```
 
    This **overwrites everything in `live/`** with the reference state for
@@ -178,11 +192,19 @@ features.
 
 ## Cleaning up
 
-The labs create only local state files and a cache directory. To remove all
-of it:
+The labs create only local state files, a cache directory, and — if you did
+chapter 6 — the emulator's bucket. To remove the local files:
 
 ```bash
 make clean
+```
+
+The emulator keeps its bucket outside the repository, so `make clean` cannot
+touch it. Stop the server, and delete the bucket if you want:
+
+```bash
+make emulator-down
+rm -rf ~/.local/share/terragrunt-workshop
 ```
 
 Nothing was ever created in a cloud account.

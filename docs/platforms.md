@@ -11,8 +11,10 @@ repository, the same six chapters, and the same `make` commands.
 | Persistence | Your disk        | 5 GB `$HOME`, survives VM discard | Persistent home disk             |
 | Best for    | Everyday work    | Public workshops                  | Company onboarding               |
 
-Nothing in the labs needs a cloud account, because the modules only use the
-`hashicorp/random` provider.
+Nothing in the labs needs a cloud account: the modules only use the
+`hashicorp/random` provider, and chapter 6 runs its S3 backend against a
+local emulator started by `make emulator`. That emulator is a single binary —
+no Docker, no account, no credentials.
 
 ---
 
@@ -60,6 +62,12 @@ fine: the workshop never calls Google APIs.
 
 - `$HOME` is a 5 GB persistent disk. Your clone, the installed binaries and
   your Terraform state all live there and survive for the next session.
+- The chapter 6 emulator (`fakecloud`, ~200 MB once extracted, plus `s5cmd`)
+  installs into `$HOME/.local/bin`, and its bucket lives in
+  `$HOME/.local/share/terragrunt-workshop`. Both survive a VM restart; only
+  the running process does not, so run `make emulator` again next session and
+  the state is right where you left it. If disk is tight, skip the emulator:
+  it is only needed for chapter 6.
 - The badge clones into `~/cloudshell_open/terragrunt-workshop`. A manual
   `git clone` puts it wherever you run it.
 - The **VM** is discarded after about an hour of inactivity. Anything outside
@@ -101,7 +109,9 @@ EOF
 chmod +x ~/.customize_environment
 ```
 
-Logs land in `~/bootstrap.log` if something goes wrong.
+Logs land in `~/bootstrap.log` if something goes wrong. This hook installs
+Terraform and Terragrunt only; run `make emulator` when you reach chapter 6.
+The emulator's data persists in `$HOME` either way.
 
 ### The tutorial panel and the editor
 
@@ -224,4 +234,6 @@ from `mise.toml`.
 | Files disappeared after the session                       | You were in ephemeral mode, or `$HOME` was reset. Re-clone and run `make bootstrap`.                                                                                    |
 | Paste does not work in the browser terminal               | `Ctrl+Shift+V` (Linux/Windows) or `Cmd+V` (macOS).                                                                                                                      |
 | First `terragrunt init` is slow                           | It downloads the `random` provider (~5 MB) once per unit cache. Later runs are fast.                                                                                    |
-| `~/.local/bin` fills up                                   | It holds two binaries (~130 MB total). `make clean` removes caches, not the tools.                                                                                      |
+| `~/.local/bin` fills up                                   | It holds two binaries (~130 MB) plus, after chapter 6, `fakecloud` (~200 MB) and `s5cmd` (~15 MB). `make clean` removes caches, not the tools.                          |
+| `make emulator` cannot reach github.com                   | Proxy or locked-down network. Export `HTTPS_PROXY`, or copy the `fakecloud` and `s5cmd` binaries from another machine into `~/.local/bin`.                             |
+| `make emulator` says the port is in use                   | Another emulator is running. `make emulator-down`, or check `curl 127.0.0.1:4566/_fakecloud/health`.                                                                   |

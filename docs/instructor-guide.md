@@ -20,9 +20,15 @@ For whoever is running the session. Attendees do not need this file.
       tutorial-check` validates its snippets in CI, so if you edit the
       solutions, run it before publishing.
 - [ ] Confirm the room has working internet for the first
-      `terraform init` (provider download, ~5 MB). After that the labs are
+      `terraform init` (provider download, ~5 MB) and, if you run chapter 6,
+      for `make emulator` (~75 MB, first run only). After that the labs are
       offline-capable.
 - [ ] Decide whether you are running the optional chapters 5 and 6.
+- [ ] If you run chapter 6, rehearse it once on the same OS the room will
+      use: `make emulator`, then `make solution CH=06` and
+      `cd live && terragrunt run --all --non-interactive -- apply`, then
+      `make emulator-ls`. That downloads and caches both binaries, so the
+      room does not wait on a 75 MB download mid-session.
 - [ ] Send attendees the README and the prerequisites, so nobody spends
       the first ten minutes installing Terraform.
 
@@ -53,7 +59,13 @@ chapter 6 to a live demo. The workshop still lands: chapter 4 is where the
 "aha" happens, and chapter 6 is where the production story lands.
 
 **If you are ahead of schedule**, add the optional exercises:
-the `--graph` demo in chapter 5, or the AWS backend swap in chapter 6.
+the `--graph` demo in chapter 5, or let the room drive the S3 swap in
+chapter 6 while you narrate.
+
+**Chapter 6 needs the emulator pre-warmed.** It is a 75 MB download on the
+first run. Either have everyone run `make emulator` during setup (chapter 1
+step 3), or do it yourself in the ten minutes before the session and let the
+room use `make solution CH=06`.
 
 ## The narrative, in one paragraph
 
@@ -108,9 +120,16 @@ order in the apply output. Skip the filter syntax if time is short; tell
 them it exists and it is in the cheat sheet.
 
 **Chapter 6 — backends.** The one slide that matters is the diff: local to
-S3 changes one block and zero units. Then destroy, and show that the order
-reverses. Finish with Stacks as "the thing to read next", not as something
-you are hiding from them.
+S3 changes one block and zero units. The emulator makes it real: Terraform is
+talking the S3 API, and the only unusual settings are the endpoint and the
+four `skip_*` flags, which exist because the emulator has no STS. Show the
+four objects in the bucket — one per unit — then destroy and show that the
+order reverses. Finish with Stacks as "the thing to read next", not as
+something you are hiding from them.
+
+If the emulator misbehaves in front of the room, fall back to
+`make solution CH=05` and walk the S3 block on the slide. Do not debug it
+live; the point is the block, not the emulator.
 
 ## Rescuing a stuck attendee
 
@@ -139,6 +158,8 @@ They lose their typing, not their learning. Keep the room moving.
 | `run --all` appears to hang     | Interactive prompt about external dependencies | Always use `--non-interactive`                                                                                                        |
 | Everyone's names look identical | They copied `terraform.tfstate` between units  | `make clean`, then re-apply                                                                                                           |
 | `make` missing on Windows       | WSL not installed or Git Bash                  | Run the underlying commands directly; `scripts/check.sh` works in Git Bash                                                            |
+| `make emulator` port 4566 busy  | A leftover emulator, or another tool           | `make emulator-down`; check `curl 127.0.0.1:4566/_fakecloud/health`                                                                   |
+| 75 MB download stalls the room  | Chapter 6 run cold                             | Pre-warm it before the session, or pair up: one attendee downloads, others copy the binaries                                              |
 
 ## Exercises for fast finishers
 
@@ -153,6 +174,8 @@ They lose their typing, not their learning. Keep the room moving.
   directory and read the error.
 - Run `terragrunt find --filter 'reading=root.hcl'` and explain why it
   matches every unit.
+- Point an AWS CLI or SDK at `http://127.0.0.1:4566` with dummy credentials
+  and list the bucket: the emulator is not a Terraform mock, it is an S3 API.
 
 ## Closing (last 5 minutes)
 
@@ -175,23 +198,32 @@ Then point at:
 
 ## Maintaining this repository
 
-The reference solution is `solutions/05-final`. If you change `modules/`,
-`root.hcl`, or any unit, change it there, then propagate:
+The reference solution is `solutions/05-final`, and
+`solutions/06-remote-state` is the same repository with the S3 `remote_state`
+block in `root.hcl`. If you change `modules/`, `root.hcl`, or any unit, change
+it in `solutions/05-final`, then propagate:
 
 ```bash
 for f in dev/hello/terragrunt.hcl prod/hello/terragrunt.hcl \
          dev/app/terragrunt.hcl prod/app/terragrunt.hcl; do
   cp "solutions/05-final/$f" "solutions/04-dependencies/$f"
+  cp "solutions/05-final/$f" "solutions/06-remote-state/$f"
 done
 cp solutions/05-final/dev/hello/terragrunt.hcl  solutions/03-dry-with-includes/dev/hello/terragrunt.hcl
 cp solutions/05-final/prod/hello/terragrunt.hcl solutions/03-dry-with-includes/prod/hello/terragrunt.hcl
+cp solutions/05-final/README.md solutions/06-remote-state/README.md
 ```
+
+`solutions/06-remote-state/root.hcl` is the only file that differs from
+`solutions/05-final` on purpose: keep the S3 `remote_state` block there, and
+apply other `root.hcl` changes by hand.
 
 Then, before committing:
 
 ```bash
 make fmt
 make validate
+make versions-check
 ```
 
 CI runs the same two checks. If `make validate` passes locally, the

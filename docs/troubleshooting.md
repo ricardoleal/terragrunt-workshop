@@ -12,11 +12,14 @@ configuration Terragrunt computed, without touching any infrastructure.
 
 No `make` on your machine. Every Makefile target has a one-line equivalent:
 
-| Instead of            | Run                                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `make check`          | `bash scripts/check.sh`                                                                                  |
-| `make clean`          | `find . -name .terragrunt-cache -type d -prune -exec rm -rf {} +` and `find . -name '*.tfstate' -delete` |
-| `make solution CH=03` | `rsync -a --delete solutions/03-*/ live/`                                                                |
+| Instead of             | Run                                                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- |
+| `make check`           | `bash scripts/check.sh`                                                                                  |
+| `make clean`           | `find . -name .terragrunt-cache -type d -prune -exec rm -rf {} +` and `find . -name '*.tfstate' -delete` |
+| `make solution CH=03`  | `rsync -a --delete solutions/03-*/ live/`                                                                |
+| `make emulator`        | `bash scripts/emulator.sh up`                                                                            |
+| `make emulator-ls`     | `bash scripts/emulator.sh ls`                                                                            |
+| `make emulator-down`   | `bash scripts/emulator.sh down`                                                                          |
 
 ### `rsync: command not found` when running `make solution`
 
@@ -74,6 +77,36 @@ You have Terragrunt v0.x. This workshop needs v1.0 or newer:
 ```bash
 terragrunt --version
 brew upgrade terragrunt
+```
+
+With tenv/tfenv in the picture, the fix is usually the version file, not a
+manual upgrade — see below.
+
+### `tenv` is rate-limited by GitHub, or runs the wrong version
+
+Both mean the same thing: tenv found no version file, so it asked GitHub for
+the **latest** release. That is slow, rate-limited, and picks a version nobody
+agreed on. This repository ships both files at its root:
+
+```bash
+cat .terraform-version .terragrunt-version
+tenv tf detect          # Terraform 1.16.4 will be run from this directory.
+tenv tg detect          # Terragrunt 1.1.6 will be run from this directory.
+```
+
+If you cloned before the files existed, `git pull`. If you are rate-limited
+anyway (many tools, shared IP, corporate proxy):
+
+```bash
+export TENV_GITHUB_TOKEN=ghp_your_token_here   # raises the API limit
+```
+
+Or skip the version manager for now and use the binaries `make bootstrap`
+installed:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+which -a terraform terragrunt
 ```
 
 ---
@@ -205,6 +238,67 @@ tells you which one.
 Either the bucket does not exist (`terragrunt run --all --backend-bootstrap
 -- init` creates it) or your credentials cannot reach it
 (`aws sts get-caller-identity`).
+
+In chapter 6 the bucket is the emulator's `tg-state`; run `make emulator`,
+which creates it. If you changed `TGW_STATE_BUCKET`, change `bucket` in
+`root.hcl` to match.
+
+---
+
+## The local S3 emulator (chapter 6)
+
+### `make emulator` fails while downloading
+
+It needs outbound HTTPS to `github.com`. Behind a proxy, set `HTTPS_PROXY`
+first. If the network cannot be opened, download the two release assets on
+another machine and copy the extracted `fakecloud` and `s5cmd` binaries into
+`~/.local/bin`.
+
+### `make emulator` says the port is already in use
+
+Something else is listening on `127.0.0.1:4566`:
+
+```bash
+curl -s http://127.0.0.1:4566/_fakecloud/health
+make emulator-down
+```
+
+That endpoint answering `{"status":"ok",...}` means a fakecloud is already
+running, possibly from another checkout. `make emulator-down` stops the one
+this repository started; for a stray process, `pkill -f fakecloud`.
+
+### The emulator restarted and the bucket is empty
+
+You removed `~/.local/share/terragrunt-workshop/fakecloud`, or set a different
+`TGW_EMULATOR_HOME`. The data directory holds the bucket; without it the next
+`make emulator` starts clean. Re-apply:
+
+```bash
+make clean
+cd live && terragrunt run --all --non-interactive -- apply
+```
+
+### `Error acquiring the state lock` against the emulator
+
+Same as real S3: a previous run died while holding the lock. The lock is an
+object in the bucket:
+
+```bash
+make emulator-ls
+terragrunt force-unlock <id-from-the-error>
+```
+
+### `make emulator-ls` says the emulator is not running
+
+Start it: `make emulator`. The listing needs the server up; it does not keep
+running in the background across a reboot.
+
+### `terraform init` hangs after switching to S3
+
+The backend is calling STS or the instance metadata service. The emulator
+does not implement those, which is exactly what the four `skip_*` settings in
+`root.hcl` are for. Copy the full block from
+[chapter 6](06-backends.md#3-change-exactly-one-block).
 
 ---
 

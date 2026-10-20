@@ -59,7 +59,47 @@ Terragrunt install options, including Windows and asdf: <https://terragrunt.com/
 For the cloud environments, including what survives a reconnect, see
 [`platforms.md`](platforms.md).
 
-### 3. (Optional) Start the local AWS emulator
+### 3. Pin the binaries, not just the config (1 minute)
+
+`root.hcl` pins what the *configuration* accepts. It says nothing about which
+binary is on your `PATH`:
+
+| Layer            | Pinned in                                   | Enforced by           |
+| ---------------- | ------------------------------------------- | --------------------- |
+| Terraform core   | `required_version` in `root.hcl`             | `terraform validate`  |
+| Providers        | `required_providers` and the lock file       | `terraform init`      |
+| **The binaries** | `.terraform-version`, `.terragrunt-version`  | **tenv, tfenv, asdf** |
+
+This repository ships those two files:
+
+```bash
+cat .terraform-version .terragrunt-version
+```
+
+```
+1.16.4
+1.1.6
+```
+
+They are the `tenv`/`tfenv` convention. Anyone with tenv installed gets the
+pinned pair automatically in this checkout, with no export and no shell
+configuration:
+
+```bash
+tenv tf detect      # Terraform 1.16.4 will be run from this directory.
+tenv tg detect      # Terragrunt 1.1.6 will be run from this directory.
+```
+
+Without the files, a version manager has nothing to go on: it asks GitHub for
+the **latest** release — slower, and rate-limited — or silently uses whatever
+happens to be installed. That is how two engineers end up on different
+Terragrunt versions while sharing one `root.hcl`.
+
+`make bootstrap` writes the same two versions into `~/.local/bin` for people
+who do not use a version manager, and `mise.toml` carries them for
+`mise install`. Same pins, three routes.
+
+### 4. (Optional) Start the local AWS emulator
 
 Chapter 6 runs the same S3 backend you would use in production, against a
 local emulator, so you can see remote state without an AWS account:
@@ -72,7 +112,7 @@ It downloads two binaries on first use (`fakecloud` and `s5cmd`, about 80 MB)
 and takes under a minute. Nothing else in the workshop needs it, so you can
 also run it later, right before chapter 6. `make emulator-down` stops it.
 
-### 4. Tour the repository
+### 5. Tour the repository
 
 ```bash
 tree -L 2 -a -I '.git|.terragrunt-cache'
@@ -80,6 +120,8 @@ tree -L 2 -a -I '.git|.terragrunt-cache'
 
 ```
 .
+├── .terraform-version   # the terraform binary this repo expects (tenv/tfenv)
+├── .terragrunt-version  # the terragrunt binary this repo expects
 ├── baseline/            # plain Terraform: the "before"
 │   ├── dev/main.tf
 │   └── prod/main.tf
@@ -89,7 +131,7 @@ tree -L 2 -a -I '.git|.terragrunt-cache'
 ├── modules/             # the Terraform code, shared by every unit
 │   ├── app/main.tf
 │   └── hello/main.tf
-├── scripts/             # check.sh, bootstrap.sh and their shared helpers
+├── scripts/             # check.sh, bootstrap.sh, emulator.sh and helpers
 ├── solutions/           # answer key, one snapshot per chapter
 ├── Makefile
 └── mise.toml
@@ -102,19 +144,20 @@ Three rules for the rest of the workshop:
 3. **`solutions/` is the answer key.** Read it if you are stuck; do not
    edit it.
 
-### 4. Learn the reset button now, before you need it
+### 6. Learn the reset button now, before you need it
 
 ```bash
 make solution CH=02     # end of chapter 2
 make solution CH=03     # end of chapter 3
 make solution CH=04     # end of chapter 4
 make solution CH=05     # the finished repository
+make solution CH=06     # chapter 6: the S3 backend
 ```
 
 This replaces the contents of `live/` with that chapter's reference
 state. It deletes your uncommitted changes in `live/`. That is the point.
 
-### 5. Know where the answers are in the command line
+### 7. Know where the answers are in the command line
 
 ```bash
 make help
@@ -134,6 +177,17 @@ You are ready. Open docs/00-the-problem.md.
 
 If you also have OpenTofu installed, an extra line tells you so. It is
 informational; the labs use `terraform`.
+
+And if you ran the optional emulator step:
+
+```bash
+$ make emulator
+  ok   fakecloud v0.51.0 listening on http://127.0.0.1:4566
+  ok   bucket s3://tg-state ready
+```
+
+`make emulator` is safe to re-run: it skips anything already installed and
+already running, and it keeps the bucket between runs.
 
 ## One thing to know before chapter 2
 

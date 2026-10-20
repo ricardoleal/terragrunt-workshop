@@ -34,11 +34,59 @@ jobs:
       - name: Check formatting
         run: terragrunt hcl fmt --check
 
+      - name: Version files match the pins
+        run: make versions-check
+
       - name: Validate every unit in the reference solution
         run: make validate
 
       - name: Validate the Cloud Shell tutorial
         run: make tutorial-check
+
+  emulator:
+    name: S3 backend on the local emulator
+    runs-on: ubuntu-latest
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.16.4"
+          terraform_wrapper: false
+
+      - name: Install Terragrunt
+        run: |
+          curl -fsSL -o /usr/local/bin/terragrunt \
+            https://github.com/gruntwork-io/terragrunt/releases/download/v1.1.6/terragrunt_linux_amd64
+          chmod +x /usr/local/bin/terragrunt
+
+      # Downloads the pinned fakecloud + s5cmd, starts the server and creates
+      # the bucket. This is the target chapter 6 tells attendees to run.
+      - name: Start the emulator
+        run: make emulator
+
+      - name: Apply the chapter 6 solution against S3
+        run: |
+          cd solutions/06-remote-state
+          terragrunt run --all --non-interactive -- apply
+
+      - name: Assert one state object per unit
+        run: |
+          make emulator-ls | tee /tmp/keys.txt
+          for key in dev/hello dev/app prod/hello prod/app; do
+            grep -q "$key/terraform.tfstate" /tmp/keys.txt
+          done
+
+      - name: Destroy and stop the emulator
+        if: always()
+        run: |
+          (cd solutions/06-remote-state && \
+            terragrunt run --all --non-interactive -- destroy) || true
+          make emulator-down
 
   bootstrap:
     name: Bootstrap on a bare machine

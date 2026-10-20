@@ -19,7 +19,7 @@ live/
 Modules live in `../modules/`, never here. Terragrunt configs are
 responsible for *wiring*, not for defining resources.
 
-If you fall behind, run `make solution CH=02` (or 03, 04, 05) from the
+If you fall behind, run `make solution CH=02` (or 03, 04, 05, 06) from the
 repository root. That replaces everything in `live/` with the reference
 state for that chapter, so don't run it while you still have work you
 care about.

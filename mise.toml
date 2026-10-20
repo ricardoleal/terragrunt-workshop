@@ -1,5 +1,12 @@
 # Optional: if you use mise (https://mise.jdx.dev), `mise install` gives you
 # exactly the versions this workshop was tested against.
+#
+# These pins are mirrored in .terraform-version and .terragrunt-version, which
+# is what tenv/tfenv/asdf read, and `make versions-check` keeps all three in
+# sync.
+#
+# The chapter 6 emulator is not a mise tool: `make emulator` installs
+# fakecloud and s5cmd, pinned in scripts/emulator.sh, into ~/.local/bin.
 [tools]
 terraform = "1.16.4"
 terragrunt = "1.1.6"

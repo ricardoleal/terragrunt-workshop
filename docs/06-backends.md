@@ -2,8 +2,8 @@
 
 **Time:** 15 minutes
 
-> **Optional chapter.** If you are short on time, do steps 1, 4 and 5: what
-> Terragrunt generated, the state keys, and the teardown.
+> **Optional chapter.** If you are short on time, do steps 1 and 5: what
+> Terragrunt generated, and the teardown.
 
 ## Goal
 
@@ -148,8 +148,7 @@ remote_state {
 }
 ```
 
-Most of this block is ordinary production S3 configuration. The
-emulator-specific parts are:
+The settings worth understanding:
 
 | Setting                     | Why it is here                                                                       |
 | --------------------------- | ------------------------------------------------------------------------------------ |

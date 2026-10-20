@@ -4,7 +4,8 @@
 
 Two hours. You start with duplicated Terraform and finish with four units
 that share one configuration file. Everything runs on this machine: the labs
-use the `hashicorp/random` provider, so no cloud account is needed.
+use the `hashicorp/random` provider, and the S3 backend chapter uses a local
+emulator, so no cloud account is needed.
 
 You need Terraform basics (a module, a variable, `plan` and `apply`). You do
 **not** need to know Terragrunt; this panel teaches it.
@@ -23,6 +24,10 @@ make check
 `make bootstrap` downloads the pinned Terraform and Terragrunt into
 `~/.local/bin` and verifies their checksums. The `export` is for this
 terminal only; new terminals read it from your shell rc.
+
+The repository also ships `.terraform-version` and `.terragrunt-version`, so a
+version manager like tenv, tfenv or asdf runs the same pinned pair here with no
+shell configuration at all. Chapter 1 explains why that matters.
 
 Two green `ok` lines means you are ready.
 
@@ -393,29 +398,64 @@ terragrunt run --all --non-interactive --filter 'prod/**' -- plan
 
 <walkthrough-editor-open-file filePath="docs/05-orchestration.md">Open chapter 5 — Orchestration</walkthrough-editor-open-file>
 
-## 7. Real backends, then clean up (15 min, optional)
+## 7. A real S3 backend, then clean up (15 min, optional)
 
-The lab uses `backend = "local"` so nothing leaves this machine. In production
-the same block is S3, and nothing else in the repository changes:
+Everything so far used `backend = "local"`. Production uses S3, and nothing
+else in the repository changes. Start the local S3 emulator — no AWS account,
+no Docker, no credentials (first run downloads about 80 MB):
+
+```sh
+cd "$(git rev-parse --show-toplevel)"
+make emulator
+make emulator-ls
+```
+
+Replace the `remote_state` block in `live/root.hcl` with this one. Only
+`endpoints`, the dummy keys, the `skip_*` settings and `use_path_style` are
+emulator-specific:
 
 ```hcl
 remote_state {
   backend = "s3"
 
+  generate = {
+    path      = "backend.tf"
+    if_exists = "overwrite"
+  }
+
   config = {
-    bucket         = "acme-terraform-state"
-    key            = "${path_relative_to_include()}/terraform.tfstate"
-    region         = "eu-west-1"
-    dynamodb_table = "terraform-locks"
-    encrypt        = true
+    bucket     = "tg-state"
+    key        = "${path_relative_to_include()}/terraform.tfstate"
+    region     = "us-east-1"
+    access_key = "test"
+    secret_key = "test"
+    endpoints  = { s3 = "http://127.0.0.1:4566" }
+
+    skip_credentials_validation = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+
+    use_path_style = true
+    use_lockfile   = true
   }
 }
 ```
 
 `path_relative_to_include()` gives every unit a unique key, which is why one
-`root.hcl` works for all of them.
+`root.hcl` works for all of them. Move the state into the bucket:
 
-Clean up:
+```sh
+cd "$(git rev-parse --show-toplevel)"
+make clean
+cd live
+terragrunt run --all --non-interactive -- apply
+cd ..
+make emulator-ls
+```
+
+Four objects, one per unit. Now tear down and stop the emulator. (If you
+skipped the emulator, these two commands are still how you clean up.)
 
 ```sh
 cd "$(git rev-parse --show-toplevel)/live"
@@ -424,10 +464,12 @@ terragrunt run --all --non-interactive -- destroy
 
 ```sh
 cd "$(git rev-parse --show-toplevel)"
+make emulator-down
 make clean
 ```
 
-Destroy runs in reverse: `app` before `hello`.
+Destroy runs in reverse: `app` before `hello`. Put `backend = "local"` back
+in `live/root.hcl` when you are done with the emulator.
 
 <walkthrough-editor-open-file filePath="docs/06-backends.md">Open chapter 6 — Backends</walkthrough-editor-open-file>
 
@@ -439,7 +481,7 @@ You built four units, two environments, one `root.hcl`, and one state file per
 unit. That is the production pattern: units are cheap, so you can afford one
 per service *and* per environment.
 
-If you fall behind, `make solution CH=03` (or `02`, `04`, `05`) restores
+If you fall behind, `make solution CH=03` (or `02`, `04`, `05`, `06`) restores
 `live/` to the end of that chapter.
 
 <walkthrough-editor-open-file filePath="docs/cheat-sheet.md">Open the cheat sheet</walkthrough-editor-open-file>

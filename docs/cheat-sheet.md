@@ -32,6 +32,12 @@ terragrunt info                  # resolved settings for this unit
 terragrunt hcl fmt               # format every .hcl file
 terragrunt hcl fmt --check       # CI: fail if unformatted
 terragrunt hcl validate --all    # CI: parse and validate every unit
+
+# Chapter 6: a real S3 backend with no AWS account
+make emulator                    # install + start fakecloud, create s3://tg-state
+make emulator-ls                 # list the objects in the bucket
+make emulator-status             # running? how many objects?
+make emulator-down               # stop it (state stays on disk)
 ```
 
 ## Filtering
@@ -153,6 +159,61 @@ remote_state {
 }
 ```
 
+The same block against the local emulator from chapter 6. Only the endpoint,
+the dummy keys, the `skip_*` settings and `use_path_style` change:
+
+```hcl
+remote_state {
+  backend = "s3"
+
+  generate = {
+    path      = "backend.tf"
+    if_exists = "overwrite"
+  }
+
+  config = {
+    bucket     = "tg-state"
+    key        = "${path_relative_to_include()}/terraform.tfstate"
+    region     = "us-east-1"
+    access_key = "test"
+    secret_key = "test"
+    endpoints  = { s3 = "http://127.0.0.1:4566" }
+
+    skip_credentials_validation = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+
+    use_path_style = true
+    use_lockfile   = true
+  }
+}
+```
+
+## Pinning the binaries
+
+Config pins what Terraform *accepts*; version files pin the *binary* that runs.
+
+| Where                                   | Pins                            | Read by           |
+| --------------------------------------- | ------------------------------- | ----------------- |
+| `root.hcl` `required_version`           | the Terraform core the config allows | Terraform itself |
+| `required_providers` + lock file        | provider versions               | `init`            |
+| `.terraform-version`, `.terragrunt-version` | the binaries on `PATH`      | tenv, tfenv, asdf |
+| `mise.toml`                             | the binaries, via `mise install`| mise              |
+
+```bash
+cat .terraform-version .terragrunt-version   # 1.16.4 / 1.1.6
+tenv tf detect                               # which terraform applies here
+tenv tg detect                               # which terragrunt applies here
+tenv tf list                                 # versions installed locally
+tenv tf install 1.16.4                       # install an exact version
+tenv tg install 1.1.6
+```
+
+No version file? tenv falls back to asking GitHub for **latest**: slower,
+rate-limited, and nondeterministic. A repo without one is a repo where
+"works on my machine" starts.
+
 ## Functions worth knowing
 
 | Function                             | Returns                                           |
@@ -196,3 +257,5 @@ live/prod/app/terragrunt.hcl
 - `--filter` needs quoting; your shell expands `*` before Terragrunt sees it.
 - `TF_PLUGIN_CACHE_DIR` misbehaves with `run --all`. Use Terragrunt's
   provider cache server instead.
+- Changing `remote_state` while old state exists gives "Backend configuration
+  changed". In the lab: `make clean`, then apply against the new backend.
