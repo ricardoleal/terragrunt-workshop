@@ -8,7 +8,8 @@ export PATH := $(HOME)/.local/bin:$(PATH)
 # `make solution CH=04` restores live/ to the end of chapter 4.
 CH ?=
 
-.PHONY: help bootstrap check fmt fmt-check validate solution clean tutorial-check
+.PHONY: help bootstrap check fmt fmt-check validate solution clean tutorial-check \
+	emulator emulator-down emulator-status emulator-ls
 
 help:
 	@echo ""
@@ -19,7 +20,12 @@ help:
 	@echo "  make validate         validate the reference solution"
 	@echo "  make tutorial-check   validate the Cloud Shell sidebar snippets"
 	@echo "  make solution CH=04   reset live/ to the end of chapter 04"
-	@echo "                        chapters: 02, 03, 04, 05"
+	@echo "                        chapters: 02, 03, 04, 05, 06"
+	@echo "  make emulator         start the local S3 emulator for chapter 6"
+	@echo "                        (installs fakecloud + s5cmd on first use)"
+	@echo "  make emulator-ls      list the objects in the state bucket"
+	@echo "  make emulator-status  show whether the emulator is running"
+	@echo "  make emulator-down    stop the emulator (state stays on disk)"
 	@echo "  make clean            remove caches and state files"
 	@echo ""
 
@@ -44,7 +50,7 @@ tutorial-check:
 # Restore live/ from a chapter snapshot. This DELETES local changes in live/.
 solution:
 	@if [ -z "$(CH)" ]; then \
-		echo "usage: make solution CH=02|03|04|05"; exit 1; \
+		echo "usage: make solution CH=02|03|04|05|06"; exit 1; \
 	fi
 	@src=$$(ls -d solutions/$(CH)-* 2>/dev/null | head -1); \
 	if [ -z "$$src" ]; then \
@@ -58,6 +64,18 @@ solution:
 		cp -R "$$src"/. live/; \
 	fi; \
 	echo "Done."
+
+emulator:
+	@bash scripts/emulator.sh up
+
+emulator-down:
+	@bash scripts/emulator.sh down
+
+emulator-status:
+	@bash scripts/emulator.sh status
+
+emulator-ls:
+	@bash scripts/emulator.sh ls
 
 clean:
 	@find . -name .terragrunt-cache -type d -prune -exec rm -rf {} + 2>/dev/null || true

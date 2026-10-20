@@ -59,7 +59,20 @@ Terragrunt install options, including Windows and asdf: <https://terragrunt.com/
 For the cloud environments, including what survives a reconnect, see
 [`platforms.md`](platforms.md).
 
-### 3. Tour the repository
+### 3. (Optional) Start the local AWS emulator
+
+Chapter 6 runs the same S3 backend you would use in production, against a
+local emulator, so you can see remote state without an AWS account:
+
+```bash
+make emulator
+```
+
+It downloads two binaries on first use (`fakecloud` and `s5cmd`, about 80 MB)
+and takes under a minute. Nothing else in the workshop needs it, so you can
+also run it later, right before chapter 6. `make emulator-down` stops it.
+
+### 4. Tour the repository
 
 ```bash
 tree -L 2 -a -I '.git|.terragrunt-cache'

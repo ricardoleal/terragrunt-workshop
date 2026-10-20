@@ -2,13 +2,14 @@
 
 **Time:** 15 minutes
 
-> **Optional chapter.** If you are short on time, do steps 1–3 and stop.
+> **Optional chapter.** If you are short on time, do steps 1, 4 and 5: what
+> Terragrunt generated, the state keys, and the teardown.
 
 ## Goal
 
-See exactly what Terragrunt generated, understand why the backend is the
-part you swap for production, tear everything down, and know where to go
-next.
+Move the same four units from state files next to the code to objects in an S3
+bucket — **without an AWS account** — by changing one block in `root.hcl`.
+Then tear everything down and know where to go next.
 
 ## Why it matters
 
@@ -69,27 +70,55 @@ terraform {
 That `Sig` comment is why editing these files is pointless: Terragrunt
 rewrites them from `root.hcl` on every run.
 
-### 2. Confirm the state layout
+### 2. Start the local S3 emulator
+
+Running this lab against real S3 would need an AWS account, a globally unique
+bucket name, and a few cents. Instead, this repository ships a one-command
+local S3 API:
 
 ```bash
 cd ../../..
-find live -name '*.tfstate' -not -path '*/.terragrunt-cache/*'
+make emulator
 ```
 
 ```
-live/dev/app/terraform.tfstate
-live/dev/hello/terraform.tfstate
-live/prod/app/terraform.tfstate
-live/prod/hello/terraform.tfstate
+  ..   downloading fakecloud-v0.51.0-linux-amd64.tar.gz (~70 MB, one time)
+  ok   installed fakecloud v0.51.0
+  ..   downloading s5cmd 2.3.0 (~5 MB, one time)
+  ok   installed s5cmd 2.3.0
+  ..   starting fakecloud on http://127.0.0.1:4566
+  ok   fakecloud v0.51.0 listening on http://127.0.0.1:4566
+  ..   creating bucket s3://tg-state
+  ok   bucket s3://tg-state ready
 ```
 
-Four units, four state files, four independent blast radii. This is the
-main reason to prefer many small units over one large root module.
+What just happened:
 
-### 3. Read the diff to production
+- **[fakecloud](https://fakecloud.dev)** implements the AWS S3 and DynamoDB
+  APIs on `127.0.0.1:4566`. It is a single binary, needs no Docker, no account
+  and no credentials, and Terraform talks to it exactly as it talks to AWS.
+- **s5cmd** is a small S3 client. The `make emulator-ls` target uses it to
+  show you the bucket, the same way `aws s3 ls` would.
+- The bucket is named `tg-state`, and the emulator keeps it in
+  `~/.local/share/terragrunt-workshop/fakecloud` — outside the repository, so
+  `make clean` cannot delete your state.
 
-Here is the `remote_state` block you would write for S3. **This is the only
-block that changes** — no unit file is touched.
+Right now the bucket is empty:
+
+```bash
+make emulator-ls
+```
+
+```
+s3://tg-state is empty.
+```
+
+`make emulator` is safe to re-run. `make emulator-down` stops the server but
+keeps the bucket, so you can stop for lunch and come back.
+
+### 3. Change exactly one block
+
+Open `live/root.hcl` and replace the `remote_state` block with this one:
 
 ```hcl
 remote_state {
@@ -101,20 +130,89 @@ remote_state {
   }
 
   config = {
-    bucket       = "acme-terragrunt-state"
-    key          = "${path_relative_to_include()}/terraform.tfstate"
-    region       = "eu-west-1"
-    encrypt      = true
-    use_lockfile = true
+    bucket     = "tg-state"
+    key        = "${path_relative_to_include()}/terraform.tfstate"
+    region     = "us-east-1"
+    access_key = "test"
+    secret_key = "test"
+    endpoints  = { s3 = "http://127.0.0.1:4566" }
+
+    skip_credentials_validation = true
+    skip_metadata_api_check     = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+
+    use_path_style = true
+    use_lockfile   = true
   }
 }
 ```
 
-`path_relative_to_include()` is the function you met in chapter 3. For
-`live/prod/app` it returns `prod/app`, so the state key becomes
-`prod/app/terraform.tfstate`. The directory layout *is* the state layout.
+Most of this block is ordinary production S3 configuration. The
+emulator-specific parts are:
 
-| Concern                   | Local (today)           | S3 (production)                              |
+| Setting                     | Why it is here                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------ |
+| `endpoints`                 | Sends S3 calls to `127.0.0.1:4566` instead of `s3.amazonaws.com`.                    |
+| `access_key` / `secret_key` | The emulator accepts any credentials. Real AWS uses your normal credential chain.    |
+| `skip_*`                    | Stops the backend calling STS and the instance metadata service, which do not exist locally. |
+| `use_path_style`            | `http://tg-state.127.0.0.1:4566` is not a DNS name; path style is `.../tg-state/key`. |
+| `use_lockfile`              | S3-native locking (Terraform >= 1.10), so no DynamoDB table is needed.                |
+| `key`                       | `path_relative_to_include()` — the directory layout *is* the state layout.           |
+
+No unit file changes. Not one.
+
+Now discard the old local state so the backend can change cleanly, and apply
+every unit against S3:
+
+```bash
+make clean
+cd live
+terragrunt run --all --non-interactive -- apply
+```
+
+`make clean` removes the four `terraform.tfstate` files and the caches. The
+`run --all` then initialises each unit against the bucket and applies it in
+dependency order.
+
+### 4. See the keys
+
+From the repository root:
+
+```bash
+cd ..
+make emulator-ls
+```
+
+```
+2026/10/20 21:38:48               863  dev/app/terraform.tfstate
+2026/10/20 21:38:47               841  dev/hello/terraform.tfstate
+2026/10/20 21:38:48               879  prod/app/terraform.tfstate
+2026/10/20 21:38:47               848  prod/hello/terraform.tfstate
+```
+
+Four units, four objects, four independent blast radii. `path_relative_to_include()`
+returned `dev/hello`, `dev/app`, `prod/hello` and `prod/app`, and the S3 key
+became `<that>/terraform.tfstate`.
+
+The generated file confirms where state goes now:
+
+```bash
+cat live/dev/hello/.terragrunt-cache/*/*/backend.tf
+```
+
+```hcl
+# Generated by Terragrunt. Sig: nIlQXj57tbuaRZEa
+terraform {
+  backend "s3" {
+    bucket = "tg-state"
+    key    = "dev/hello/terraform.tfstate"
+    # ... the rest of the block from root.hcl
+  }
+}
+```
+
+| Concern                   | Local (before)          | S3 (now)                                     |
 | ------------------------- | ----------------------- | -------------------------------------------- |
 | Where state lives         | A file next to the unit | An object in a bucket                        |
 | Locking                   | None                    | S3 native locks (`use_lockfile`) or DynamoDB |
@@ -122,11 +220,11 @@ remote_state {
 | Cost                      | Free                    | Cents per month                              |
 | Changes to units          | —                       | None                                         |
 
-> **`use_lockfile`** requires Terraform >= 1.10. Older setups use a
-> DynamoDB table plus `dynamodb_table = "terraform-locks"`. Both work;
-> S3-native locking means one less resource to provision.
+> **`use_lockfile`** requires Terraform >= 1.10. Older setups use a DynamoDB
+> table plus `dynamodb_table = "terraform-locks"`. Both work; S3-native
+> locking means one less resource to provision.
 
-Terragrunt can even create the bucket for you:
+On real AWS, Terragrunt can even create the bucket for you:
 
 ```bash
 terragrunt run --all --non-interactive --backend-bootstrap -- init
@@ -135,62 +233,90 @@ terragrunt run --all --non-interactive --backend-bootstrap -- init
 That is the modern replacement for the old "write a bootstrap stack first"
 ceremony.
 
-### 4. (Optional) Actually do it on AWS
+### 5. Tear down and go back to local
 
-Skip this unless you have credentials configured and want to see it work.
-It costs a few cents.
-
-```bash
-export TG_BUCKET=your-unique-bucket-name
-export TG_REGION=eu-west-1
-```
-
-Edit `live/root.hcl`, replace the `remote_state` block with the S3 version
-above, using `$TG_BUCKET` and `$TG_REGION` or literal values. Then:
+Destroy everything the lab created:
 
 ```bash
 cd live
-terragrunt run --all --non-interactive -- init
-terragrunt run --all --non-interactive -- apply
-aws s3 ls "s3://$TG_BUCKET" --recursive
-```
-
-You should see one object per unit. When you are done, destroy and delete
-the bucket:
-
-```bash
-terragrunt run --all --non-interactive -- destroy
-aws s3 rb "s3://$TG_BUCKET" --force
-```
-
-Then put the `local` backend back in `root.hcl`.
-
-### 5. Tear down the lab
-
-From `live/`:
-
-```bash
 terragrunt run --all --non-interactive -- destroy
 ```
 
-Then remove caches and `random_pet` state files:
-
-```bash
-cd ..
-make clean
 ```
-
-## You should see
-
-```bash
-$ terragrunt run --all --non-interactive -- destroy
-INFO[0000] The following units will be run, starting with dependents and then their dependencies:
-❯❯ Run Summary  4 units  361ms
+❯❯ Run Summary  4 units  457ms
    Succeeded    4
 ```
 
-Note the order in that log: dependents first, dependencies last. The
-reverse of apply, automatically.
+Note the order: dependents first, dependencies last. The reverse of apply,
+automatically.
+
+The objects stay in the bucket, but they are now empty. That is what
+`destroy` does: it empties the state, it does not delete the state file.
+
+```bash
+cd ..
+make emulator-ls
+make emulator-down
+make clean
+```
+
+Put the local backend back in `live/root.hcl` so the repository is ready for
+the next session:
+
+```hcl
+remote_state {
+  backend = "local"
+
+  generate = {
+    path      = "backend.tf"
+    if_exists = "overwrite"
+  }
+
+  config = {
+    path = "${get_terragrunt_dir()}/terraform.tfstate"
+  }
+}
+```
+
+If you would rather not edit by hand, `make solution CH=05` restores the
+finished local-backend repository. It overwrites everything in `live/`.
+
+### 6. What changes on real AWS
+
+Delete the emulator-only lines and set the real bucket and region:
+
+```hcl
+remote_state {
+  backend = "s3"
+
+  generate = {
+    path      = "backend.tf"
+    if_exists = "overwrite"
+  }
+
+  config = {
+    bucket       = "your-globally-unique-bucket"
+    key          = "${path_relative_to_include()}/terraform.tfstate"
+    region       = "eu-west-1"
+    encrypt      = true
+    use_lockfile = true
+  }
+}
+```
+
+```bash
+aws s3api create-bucket --bucket your-globally-unique-bucket --region eu-west-1 \
+  --create-bucket-configuration LocationConstraint=eu-west-1
+cd live && terragrunt run --all --non-interactive -- apply
+aws s3 ls s3://your-globally-unique-bucket --recursive
+```
+
+Then destroy and remove the bucket:
+
+```bash
+terragrunt run --all --non-interactive -- destroy
+aws s3 rb s3://your-globally-unique-bucket --force
+```
 
 ## Recap: the whole workshop in one table
 
@@ -236,8 +362,11 @@ anything clever.
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `destroy` says a unit still has dependents      | You are running it on a single unit. Use `run --all`, or use `--graph` to include dependents.           |
 | State file left behind after destroy            | Normal: `destroy` empties the state, it does not delete the file. `make clean` removes them.            |
-| S3 backend: `NoSuchBucket`                      | Either create the bucket or use `--backend-bootstrap`.                                                  |
-| S3 backend: `Error acquiring the state lock`    | A previous run died. Find the lock ID in the error and run `terragrunt force-unlock <id>` in that unit. |
+| `make emulator` says the port is already in use | Another emulator is running. `make emulator-down`, or inspect with `curl 127.0.0.1:4566/_fakecloud/health`. |
+| `NoSuchBucket`                                  | Run `make emulator`; it creates `tg-state` for you.                                                      |
+| `Error acquiring the state lock`                | A previous run died. The lock is an object in the bucket; `make emulator-ls` shows it and the error names the ID. Fix with `terragrunt force-unlock <id>`. |
+| `Error: Backend configuration changed`          | You switched backends with old state around. `make clean`, then apply again.                            |
+| Emulator has no objects after a reboot          | You deleted `~/.local/share/terragrunt-workshop/fakecloud`, or set a different `TGW_EMULATOR_HOME`. Apply again. |
 | You accidentally left the S3 backend configured | Put `backend = "local"` back in `root.hcl` and run `make clean`.                                        |
 
 ---
