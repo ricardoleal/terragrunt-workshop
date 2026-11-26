@@ -1,6 +1,6 @@
 # This is plain Terraform, with no Terragrunt involved.
 # It is deliberately a little different from ../prod/main.tf.
-# Compare the two files in chapter 0 and see how long it takes you
+# Compare the two files in the tutorial and see how long it takes you
 # to spot the differences.
 
 terraform {

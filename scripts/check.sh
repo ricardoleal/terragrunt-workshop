@@ -76,6 +76,20 @@ if command -v tofu >/dev/null 2>&1 && tofu_out="$(tofu version 2>&1)"; then
   note "tofu $(printf '%s\n' "$tofu_out" | first_version) also found (we use terraform by default)"
 fi
 
+# git-delta compares two saved outputs in stop 3 of the tour.
+# The workshop works without it, so this is a note, not a failure.
+if command -v delta >/dev/null 2>&1 && delta_out="$(delta --version 2>&1)"; then
+  pass "delta $(printf '%s\n' "$delta_out" | first_version) (diff viewer used by the tour)"
+else
+  note "delta not found; make bootstrap installs it (stop 3 of the tour uses it)"
+fi
+
+# Terragrunt's bare log format keeps the tour output readable. bootstrap saves
+# it in the shell rc; a terminal opened before that does not have it yet.
+if [ "${TG_LOG_FORMAT:-}" != "bare" ]; then
+  note "TG_LOG_FORMAT is not 'bare' in this shell; make bootstrap saves it in your shell rc"
+fi
+
 # Version files are inputs to tenv/tfenv, not to the binaries themselves. When
 # they disagree with what this shell runs, say so without failing the check:
 # `make bootstrap` is a supported path that ignores the files.
@@ -90,6 +104,16 @@ check_version_file() {
 check_version_file .terraform-version terraform "${tf_version:-}"
 check_version_file .terragrunt-version terragrunt "${tg_version:-}"
 
+# HCL syntax in the Cloud Shell editor. A convenience, so never a failure:
+# the workshop works in a terminal without it.
+if [ -d /google/devshell ] || [ -n "${CLOUD_SHELL:-}" ] || command -v cloudshell >/dev/null 2>&1; then
+  editor_line="$(bash "${TGW_REPO_ROOT}/scripts/editor-hcl.sh" --check 2>/dev/null || true)"
+  case "$editor_line" in
+    *"  ok"*) pass "HCL syntax in the Cloud Shell editor (hashicorp.hcl)" ;;
+    *) note "HCL syntax not installed in the Cloud Shell editor; make bootstrap adds it" ;;
+  esac
+fi
+
 if [ "$ok" -ne 0 ]; then
   # shellcheck disable=SC2016  # backticks are literal text for the reader, not a command
   printf '\nOne or more checks failed. Run `make bootstrap` to install the pinned\n'
@@ -97,4 +121,4 @@ if [ "$ok" -ne 0 ]; then
   exit 1
 fi
 
-printf '\nYou are ready. Open docs/00-the-problem.md.\n\n'
+printf '\nYou are ready. Open cloudshell-tutorial.md.\n\n'

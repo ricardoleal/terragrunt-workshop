@@ -1,5 +1,10 @@
+# The smallest module in the tour: one random name, two inputs.
+# Stops 1 and 2 use it to show that a unit is just a folder with a
+# terragrunt.hcl — the include and read_terragrunt_config lines are the
+# only reason the unit needs no paths of its own.
+
 variable "name" {
-  description = "Prefix for the generated pet name."
+  description = "Base name for the resource."
   type        = string
 }
 
@@ -9,16 +14,11 @@ variable "env" {
 }
 
 resource "random_pet" "this" {
-  prefix = var.name
-  length = 2
+  prefix = "${var.env}-${var.name}"
+  length = 1
 }
 
 output "name" {
-  description = "The generated name."
+  description = "The generated name. Changes when env changes."
   value       = random_pet.this.id
-}
-
-output "env" {
-  description = "Which environment this unit was deployed to."
-  value       = var.env
 }

@@ -34,51 +34,115 @@ jobs:
       - name: Version files match the pins
         run: make versions-check
 
-      - name: Validate every unit in the reference solution
+      - name: Validate the current workshop units
         run: make validate
 
       - name: Validate the Cloud Shell tutorial
         run: make tutorial-check
 
-  emulator:
-    name: S3 backend on the local emulator
+      - name: Exercise dependency mocks and real outputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dev
+          terragrunt run --all --non-interactive \
+            --filter './vpc' --filter './subnet' -- plan 2>&1 | tee /tmp/dependency-plan.log
+          grep -q 'mock outputs provided' /tmp/dependency-plan.log
+          terragrunt run --all --non-interactive \
+            --filter './vpc' --filter './subnet' -- apply -auto-approve
+          vpc="$(terragrunt output --working-dir vpc -raw id)"
+          subnet="$(terragrunt output --working-dir subnet -raw id)"
+          case "$subnet" in
+            *"-in-${vpc}") ;;
+            *) echo "Subnet output does not contain the VPC output" >&2; exit 1 ;;
+          esac
+
+  floci:
+    name: Floci lifecycle
     runs-on: ubuntu-latest
-    env:
-      TF_IN_AUTOMATION: "1"
-      TF_INPUT: "0"
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install tenv and the pinned tools
-        run: make bootstrap
-
-      - name: Put the proxies on PATH for later steps
-        run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      # Downloads the pinned fakecloud + s5cmd, starts the server and creates
-      # the bucket. This is the target chapter 6 tells attendees to run.
-      - name: Start the emulator
-        run: make emulator
-
-      - name: Apply the chapter 6 solution against S3
+      - name: Start and restart Floci
         run: |
-          cd solutions/06-remote-state
-          terragrunt run --all --non-interactive -- apply
+          make floci-start
+          make floci-start
+          make floci-stop
+          make floci-start
+          make floci-status
 
-      - name: Assert one state object per unit
+      - name: Install workshop tools
         run: |
-          make emulator-ls | tee /tmp/keys.txt
-          for key in dev/hello dev/app prod/hello prod/app; do
-            grep -q "$key/terraform.tfstate" /tmp/keys.txt
+          make bootstrap
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Deploy dev individually and prod as a stack
+        id: scenario
+        env:
+          TF_IN_AUTOMATION: "1"
+          TF_INPUT: "0"
+        run: |
+          cd real-world/live
+          for unit in vpc eks rds s3 route53; do
+            terragrunt run --working-dir "dev/us-east-1/$unit" --non-interactive -- plan
+            terragrunt run --working-dir "dev/us-east-1/$unit" --non-interactive -- apply -auto-approve
           done
+          terragrunt run --all --working-dir prod/us-east-1 --parallelism 2 --non-interactive -- plan
+          terragrunt run --all --working-dir prod/us-east-1 --parallelism 2 --non-interactive -- apply -auto-approve
+          for env in dev prod; do
+            test "$(terragrunt output --working-dir "$env/us-east-1/s3" -raw s3_bucket_id)" = "tgw-$env-use1-assets"
+            test "$(terragrunt output --working-dir "$env/us-east-1/route53" -raw name)" = "tgw-$env-use1.workshop.invalid"
+          done
+          test "$(terragrunt output --working-dir dev/us-east-1/vpc -raw vpc_cidr_block)" = "10.42.0.0/16"
+          test "$(terragrunt output --working-dir prod/us-east-1/vpc -raw vpc_cidr_block)" = "10.43.0.0/16"
 
-      - name: Destroy and stop the emulator
-        if: always()
+      - name: Destroy the real-world scenario
+        if: always() && steps.scenario.outcome != 'skipped'
+        env:
+          TF_IN_AUTOMATION: "1"
+          TF_INPUT: "0"
         run: |
-          (cd solutions/06-remote-state && \
-            terragrunt run --all --non-interactive -- destroy) || true
-          make emulator-down
+          cd real-world/live
+          terragrunt run --all --parallelism 2 --non-interactive -- destroy -auto-approve
+
+      - name: Plan explicit stacks from the live units
+        env:
+          TF_IN_AUTOMATION: "1"
+          TF_INPUT: "0"
+        run: |
+          set -euo pipefail
+          mkdir real-world/stack-demo
+          cp real-world/stack-project.hcl real-world/stack-demo/project.hcl
+          for env in dev prod; do
+            dir="real-world/stack-demo/$env/us-east-1"
+            mkdir -p "$dir"
+            cp "real-world/live/$env/environment.hcl" "real-world/stack-demo/$env/environment.hcl"
+            cp "real-world/live/$env/us-east-1/region.hcl" "$dir/region.hcl"
+            cp real-world/stack-example.hcl "$dir/terragrunt.stack.hcl"
+            terragrunt stack run --working-dir "$dir" --parallelism 2 --non-interactive -- plan -no-color 2>&1 | tee "/tmp/stack-$env.log"
+            grep -Fq "stk-tgw-$env-use1-assets" "/tmp/stack-$env.log"
+            if [ "$env" = dev ]; then cidr=10.42.0.0/16; else cidr=10.43.0.0/16; fi
+            grep -Fq "$cidr" "/tmp/stack-$env.log"
+            terragrunt render --working-dir "$dir/.terragrunt-stack/vpc" --format json > "/tmp/stack-render-$env.json"
+            python3 -c '
+          import json, sys
+          with open(sys.argv[1]) as f:
+              config = json.load(f)
+          assert config["inputs"]["name"] == f"stk-tgw-{sys.argv[2]}-use1-vpc"
+          assert config["inputs"]["tags"]["Project"] == "stk-tgw"
+          assert f"/stack-demo/{sys.argv[2]}/" in config["remote_state"]["config"]["path"]
+          ' "/tmp/stack-render-$env.json" "$env"
+            terragrunt stack clean --working-dir "$dir" --non-interactive
+            rm "$dir/terragrunt.stack.hcl" "$dir/region.hcl" "real-world/stack-demo/$env/environment.hcl"
+            rmdir "$dir" "real-world/stack-demo/$env"
+          done
+          rm real-world/stack-demo/project.hcl
+          rmdir real-world/stack-demo
+
+      - name: Stop Floci
+        if: always()
+        run: make floci-stop
 
   bootstrap:
     name: Bootstrap on a bare machine

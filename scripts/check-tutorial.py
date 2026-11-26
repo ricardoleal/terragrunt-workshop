@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Validate the Cloud Shell tutorial in docs/cloudshell-tutorial.md.
+"""Validate the Cloud Shell tutorial in cloudshell-tutorial.md.
 
 Checks that it is structurally a tutorial (one H1, H2 steps), that every
 file it opens exists, that every HCL block parses and is formatted, and that
-every shell block is valid bash. Run via `make tutorial-check`.
+every shell block is valid bash both as written and when joined by Cloud Shell's
+click-to-run action. Run via `make tutorial-check`.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-TUTORIAL = REPO / "docs" / "cloudshell-tutorial.md"
+TUTORIAL = REPO / "cloudshell-tutorial.md"
 
 
 def fail(message: str) -> None:
@@ -77,6 +78,14 @@ def main() -> None:
             check = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
             if check.returncode != 0:
                 fail(f"{script.name} is not valid bash:\n{check.stderr}")
+
+            lines = script.read_text().splitlines()
+            if any(line.rstrip().endswith("\\") for line in lines[:-1]):
+                fail(f"{script.name} uses a line continuation that click-to-run may split")
+            joined = "; ".join(lines)
+            check = subprocess.run(["bash", "-n", "-c", joined], capture_output=True, text=True)
+            if check.returncode != 0:
+                fail(f"{script.name} is not valid when click-to-run joins lines:\n{check.stderr}")
 
     print(
         f"tutorial-check: OK — 1 title, {len(h2)} steps, "

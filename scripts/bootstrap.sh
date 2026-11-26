@@ -21,6 +21,12 @@ set -euo pipefail
 # shellcheck source=scripts/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
+# Terragrunt's bare log format keeps Terraform's own output readable in a demo:
+# no timestamps or level decoration around every line. Exported here for
+# anything this script runs, and saved into the shell rc further down.
+TG_LOG_FORMAT_WAS="${TG_LOG_FORMAT:-}"
+export TG_LOG_FORMAT="${TG_LOG_FORMAT:-bare}"
+
 BIN_DIR="${HOME}/.local/bin"
 TF_VERSION="$(pinned_version terraform)"
 TG_VERSION="$(pinned_version terragrunt)"
@@ -28,6 +34,9 @@ TF_VERSION="${TF_VERSION:-1.16.4}"
 TG_VERSION="${TG_VERSION:-1.1.6}"
 TENV_VERSION="${TGW_TENV_VERSION#v}"
 TENV_STORE="$(tenv_root)"
+# git-delta is not managed by tenv, so it is pinned here. The tour's
+# path-functions stop saves two outputs and diffs them with it.
+DELTA_VERSION="0.20.1"
 # Written after a successful tenv install. Its absence means an older bootstrap
 # left real terraform/terragrunt binaries here that must be replaced.
 TENV_MARKER="${BIN_DIR}/.tenv-workshop"
@@ -42,6 +51,11 @@ esac
 # Set when we install something, so the closing hint only appears when there is
 # something new to pick up.
 INSTALLED_ANY=0
+# Set when we add TG_LOG_FORMAT to an rc file, for the same reason.
+ENV_ADDED=0
+# Set when we add TF_PLUGIN_CACHE_DIR to an rc file, for the same reason.
+CACHE_ADDED=0
+TF_PLUGIN_CACHE_WAS="${TF_PLUGIN_CACHE_DIR:-}"
 
 step() { printf '  ..   %s\n' "$1"; }
 pass() { printf '  ok   %s\n' "$1"; }
@@ -90,6 +104,83 @@ persist_path() {
     rc="${HOME}/.bashrc"
     path_block >"$rc"
     step "added ${BIN_DIR} to PATH in ${rc}"
+  fi
+}
+
+# Terragrunt's log decoration hides the Terraform output the tour is about, so
+# the workshop shell runs with the bare format. Kept in its own marked block so
+# it can be added to a shell rc that already has the PATH block.
+env_block() {
+  printf '%s\nexport TG_LOG_FORMAT=bare\n%s\n' \
+    "# >>> terragrunt-workshop env >>>" \
+    "# <<< terragrunt-workshop env <<<"
+}
+
+# Runs on every bootstrap, unlike persist_path: this is a workshop preference,
+# not a side effect of installing something.
+persist_env() {
+  local marker="# >>> terragrunt-workshop env >>>"
+  local rc found=0
+
+  for rc in "${HOME}/.bashrc" "${HOME}/.zshrc"; do
+    # Only touch shells the user actually has.
+    [ -f "$rc" ] || continue
+    found=1
+    grep -qF "$marker" "$rc" && continue
+    printf '\n' >>"$rc"
+    env_block >>"$rc"
+    ENV_ADDED=1
+    step "set TG_LOG_FORMAT=bare in ${rc}"
+  done
+
+  if [ "$found" -eq 0 ]; then
+    rc="${HOME}/.bashrc"
+    env_block >"$rc"
+    ENV_ADDED=1
+    step "set TG_LOG_FORMAT=bare in ${rc}"
+  fi
+}
+
+# Shared provider plugin cache: without it every unit's .terragrunt-cache
+# gets its own copy of each provider binary, which adds up fast on the small
+# Cloud Shell disk. With it, terraform hardlinks/symlinks providers from one
+# shared directory. Kept in its own marked block so existing rc files that
+# already have the env block still pick it up.
+PLUGIN_CACHE_DIR="${TF_PLUGIN_CACHE_DIR:-${HOME}/.terraform.d/plugin-cache}"
+
+cache_block() {
+  # shellcheck disable=SC2016
+  printf '%s\nexport TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"\n%s\n' \
+    "# >>> terragrunt-workshop plugin-cache >>>" \
+    "# <<< terragrunt-workshop plugin-cache <<<"
+}
+
+persist_cache() {
+  local marker="# >>> terragrunt-workshop plugin-cache >>>"
+  local rc found=0
+
+  # terraform only uses the cache directory if it exists.
+  mkdir -p "$PLUGIN_CACHE_DIR"
+  export TF_PLUGIN_CACHE_DIR="$PLUGIN_CACHE_DIR"
+
+  for rc in "${HOME}/.bashrc" "${HOME}/.zshrc"; do
+    # Only touch shells the user actually has.
+    [ -f "$rc" ] || continue
+    found=1
+    grep -qF "$marker" "$rc" && continue
+    grep -q 'TF_PLUGIN_CACHE_DIR' "$rc" && continue
+    printf '\n' >>"$rc"
+    cache_block >>"$rc"
+    CACHE_ADDED=1
+    step "set TF_PLUGIN_CACHE_DIR in ${rc} (shared provider cache saves disk)"
+  done
+
+  if [ "$found" -eq 0 ]; then
+    rc="${HOME}/.bashrc"
+    printf '\n' >>"$rc"
+    cache_block >>"$rc"
+    CACHE_ADDED=1
+    step "set TF_PLUGIN_CACHE_DIR in ${rc} (shared provider cache saves disk)"
   fi
 }
 
@@ -160,6 +251,69 @@ install_tenv() {
   persist_path
   INSTALLED_ANY=1
   pass "installed tenv ${TENV_VERSION} and its terraform/terragrunt proxies"
+}
+
+# delta publishes GoReleaser-style archives. Not every OS/arch has one; the
+# workshop only needs the platforms it actually runs on.
+delta_asset() {
+  case "${OS}/${ARCH}" in
+    linux/amd64) printf 'x86_64-unknown-linux-gnu\n' ;;
+    linux/arm64) printf 'aarch64-unknown-linux-gnu\n' ;;
+    darwin/arm64) printf 'aarch64-apple-darwin\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+# SHA-256 of the archives above for the pinned DELTA_VERSION. Pinned so a
+# replaced release asset cannot change what we install.
+delta_sha256() {
+  case "$1" in
+    x86_64-unknown-linux-gnu) printf '%s\n' "50f08c879f84c81ceb220e476491a7f492d2c9c671e79918cc44badf961a6240" ;;
+    aarch64-unknown-linux-gnu) printf '%s\n' "da7f4338f593572ff426ae153e0870e2fdc72729416eff551b40cdeb67940db8" ;;
+    aarch64-apple-darwin) printf '%s\n' "bc1839cea69288d4673a24faffbb825d408ca907e0f7d33b1678c9e6cdd5e58e" ;;
+    *) return 1 ;;
+  esac
+}
+
+# git-delta is the diff viewer stop 3 of the tour uses to compare two saved
+# outputs. A convenience like the editor extension: if it cannot be installed,
+# warn and keep going, and say so in make check.
+install_delta() {
+  if command -v delta >/dev/null 2>&1; then
+    pass "delta $(delta --version 2>/dev/null | first_version || true) already installed (diff viewer for the tour)"
+    return
+  fi
+
+  local target asset base tmp
+  if ! target="$(delta_asset)"; then
+    warn "git-delta has no build for ${OS}/${ARCH}; stop 3 of the tour needs it"
+    return
+  fi
+
+  asset="delta-${DELTA_VERSION}-${target}.tar.gz"
+  base="https://github.com/dandavison/delta/releases/download/${DELTA_VERSION}"
+  tmp="$(mktemp -d)"
+
+  step "downloading git-delta ${DELTA_VERSION} (${target}, ~3 MB, one time)"
+  if ! download "${base}/${asset}" "${tmp}/${asset}"; then
+    rm -rf "$tmp"
+    warn "could not download ${base}/${asset} — install git-delta by hand for the tour"
+    return
+  fi
+
+  if [ "$(sha256_of "${tmp}/${asset}")" != "$(delta_sha256 "$target")" ]; then
+    rm -rf "$tmp"
+    warn "git-delta download failed checksum verification"
+    return
+  fi
+
+  tar -xzf "${tmp}/${asset}" -C "$tmp"
+  install -m 0755 "${tmp}/delta-${DELTA_VERSION}-${target}/delta" "${BIN_DIR}/delta"
+  rm -rf "$tmp"
+
+  persist_path
+  INSTALLED_ANY=1
+  pass "installed delta ${DELTA_VERSION} (${BIN_DIR}/delta)"
 }
 
 seed_terraform() {
@@ -263,6 +417,17 @@ install_tenv
 seed_terraform
 seed_terragrunt
 verify_proxies
+install_delta
+
+# Cloud Shell only: HCL syntax highlighting in the editor. A convenience, so
+# a failure here must not fail the bootstrap.
+bash "${TGW_REPO_ROOT}/scripts/editor-hcl.sh" || true
+
+# The tour reads much better without Terragrunt's log decoration.
+persist_env
+
+# Providers are cached once instead of once per unit.
+persist_cache
 
 # Final word --------------------------------------------------------------
 bash "${TGW_REPO_ROOT}/scripts/check.sh"
@@ -272,4 +437,18 @@ if [ "$INSTALLED_ANY" -eq 1 ] && [ "$PATH_HAD_BIN" -eq 0 ]; then
   printf '       New terminals pick it up from your shell rc. To use it here:\n\n'
   # shellcheck disable=SC2016
   printf '         export PATH="$HOME/.local/bin:$PATH"\n\n'
+fi
+
+if [ "$ENV_ADDED" -eq 1 ] && [ "$TG_LOG_FORMAT_WAS" != "bare" ]; then
+  printf '  !!   TG_LOG_FORMAT=bare is saved for new terminals.\n'
+  printf '       To get the quiet Terragrunt logs in this one:\n\n'
+  # shellcheck disable=SC2016
+  printf '         export TG_LOG_FORMAT=bare\n\n'
+fi
+
+if [ "$CACHE_ADDED" -eq 1 ] && [ -z "$TF_PLUGIN_CACHE_WAS" ]; then
+  printf '  !!   TF_PLUGIN_CACHE_DIR is saved for new terminals.\n'
+  printf '       To get the shared provider cache in this one:\n\n'
+  # shellcheck disable=SC2016
+  printf '         export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"\n\n'
 fi

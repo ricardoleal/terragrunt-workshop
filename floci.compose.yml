@@ -1,0 +1,25 @@
+services:
+  floci:
+    image: floci/floci:2.5.0@sha256:a0fbf944d7f338cc0856f1ef83831ea749ff2be71956eb7a7fce08fc21458e19
+    user: "${FLOCI_USER:?Use make floci-start to set the host user}"
+    ports:
+      - "127.0.0.1:4566:4566"
+    environment:
+      FLOCI_STORAGE_MODE: persistent
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
+    volumes:
+      - "${HOME:?HOME must be set}/.local/share/terragrunt-workshop/floci:/app/data"
+
+  dashboard:
+    image: floci/floci-ui:0.8.0@sha256:834372c0690040d7894c7fbdbe298e6bb9f20a56343572f52cec0e2009de96a2
+    environment:
+      FLOCI_CLOUD: aws
+      FLOCI_ENDPOINT: http://floci:4566
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+    ports:
+      - "127.0.0.1:4500:4500"
+    depends_on:
+      floci:
+        condition: service_healthy

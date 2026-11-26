@@ -2,13 +2,21 @@
 # Terragrunt / Terraform artifacts
 # ---------------------------------------------------------------
 .terragrunt-cache/
+.terragrunt-stack/
+/real-world/stack-demo/
 .terraform/
 .terraform.lock.hcl
+.state
 
 # State files stay on your machine, never in git.
 *.tfstate
 *.tfstate.*
 *.tfstate.backup
+
+# SOPS tour: plaintext secrets stay local. The
+# encrypted twin (data/secrets.enc.yaml) is the one that lives in
+# git — that is the whole point of sops.
+/data/secrets.yaml
 
 # ---------------------------------------------------------------
 # Editors and OS noise
