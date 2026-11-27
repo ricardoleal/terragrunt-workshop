@@ -2,10 +2,10 @@
 
 <walkthrough-tutorial-duration duration="120"></walkthrough-tutorial-duration>
 
-Ten stops through the workshop lab. Each stop is one small
-folder with one `terragrunt.hcl`: you apply it, then read what the functions
-returned. State stays in `.state/` and the only provider is
-`hashicorp/random`, so no cloud account is needed.
+Ten stops through the first two parts of the workshop lab. Each stop is one
+small folder with one `terragrunt.hcl`: you apply it, then read what the
+functions returned. These parts use local state and `hashicorp/random`.
+Part 3 uses the AWS provider with a local emulator; no cloud account is needed.
 
 Stops 1–9 are **part 1**: Terragrunt functions, local state and secrets.
 Stop 10 is **part 2**: dependencies, mock outputs and DAG run order.
@@ -15,6 +15,12 @@ An optional extra compares implicit and explicit stacks using those same units.
 Run the steps in order. Commands with a `cd` can be pasted from any directory
 inside this Git checkout; other commands continue in the previous directory.
 Each block ends with `;` to keep pasted blocks separate.
+
+## Part 1 — shared configuration and functions
+
+Set up the tools, compare duplicated Terraform configurations, and use
+Terragrunt includes and functions to share settings between dev and prod.
+Explore paths, environment values, local state, and encrypted demo secrets.
 
 ## 1. Install the tools (5 min)
 
@@ -322,6 +328,12 @@ The key stays on your machine. On Cloud Shell it lives in `$HOME`, so it
 survives a reconnect — but a new terminal needs the `export` again (or add
 that line to `~/.bashrc`).
 
+## Part 2 — dependencies and orchestration
+
+Connect units using dependency outputs, plan with mock values when needed, and
+see how Terragrunt orders a multi-unit run. Apply the stack, inspect its graph,
+then clean up the resources from the first two parts.
+
 ## 11. Part 2 — dependencies, mock outputs and run order (6 min)
 
 <walkthrough-editor-open-file filePath="dev/subnet/terragrunt.hcl">dev/subnet/terragrunt.hcl</walkthrough-editor-open-file>
@@ -373,6 +385,14 @@ Dev had all four units applied in stop 10; prod only ever ran `hello` and
 untouched prod `subnet` cannot be included. Terraform retains state files
 after destroy; do not delete them if you need their history. If you also
 applied prod `vpc` and `subnet`, destroy those in dependency order too.
+
+## Part 3 — an AWS-shaped environment
+
+Use Floci and the AWS provider to explore VPC, EKS, RDS, S3, and Route 53
+configurations without an AWS account. Deploy dev unit by unit, run prod as a
+stack, compare the environments, and clean up. An optional extra compares
+implicit and explicit stacks. This part requires Docker and downloads provider
+binaries.
 
 ## 13. Start Floci for part 3 (optional, 5 min)
 
