@@ -53,9 +53,9 @@ esac
 INSTALLED_ANY=0
 # Set when we add TG_LOG_FORMAT to an rc file, for the same reason.
 ENV_ADDED=0
-# Set when we add TF_PLUGIN_CACHE_DIR to an rc file, for the same reason.
+# Set when we add the Terragrunt provider cache to an rc file.
 CACHE_ADDED=0
-TF_PLUGIN_CACHE_WAS="${TF_PLUGIN_CACHE_DIR:-}"
+TG_PROVIDER_CACHE_WAS="${TG_PROVIDER_CACHE:-}"
 
 step() { printf '  ..   %s\n' "$1"; }
 pass() { printf '  ok   %s\n' "$1"; }
@@ -141,46 +141,53 @@ persist_env() {
   fi
 }
 
-# Shared provider plugin cache: without it every unit's .terragrunt-cache
-# gets its own copy of each provider binary, which adds up fast on the small
-# Cloud Shell disk. With it, terraform hardlinks/symlinks providers from one
-# shared directory. Kept in its own marked block so existing rc files that
-# already have the env block still pick it up.
-PLUGIN_CACHE_DIR="${TF_PLUGIN_CACHE_DIR:-${HOME}/.terraform.d/plugin-cache}"
-
 cache_block() {
   # shellcheck disable=SC2016
-  printf '%s\nexport TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"\n%s\n' \
-    "# >>> terragrunt-workshop plugin-cache >>>" \
-    "# <<< terragrunt-workshop plugin-cache <<<"
+  printf '%s\nexport TG_PROVIDER_CACHE="${TG_PROVIDER_CACHE:-1}"\n%s\n' \
+    "# >>> terragrunt-workshop provider-cache >>>" \
+    "# <<< terragrunt-workshop provider-cache <<<"
+}
+
+remove_old_cache_setting() {
+  local rc="$1" tmp
+  grep -qF '# >>> terragrunt-workshop plugin-cache >>>' "$rc" || return 0
+  # shellcheck disable=SC2016
+  grep -qF 'export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"' "$rc" || return 0
+  if [ -L "$rc" ]; then
+    warn "${rc} is a symlink; remove the old workshop TF_PLUGIN_CACHE_DIR setting manually."
+    return 0
+  fi
+  tmp="$(mktemp "${rc}.XXXXXX")"
+  cp -p "$rc" "$tmp"
+  awk '
+    $0 == "# >>> terragrunt-workshop plugin-cache >>>" { in_block = 1 }
+    in_block && $0 == "export TF_PLUGIN_CACHE_DIR=\"$HOME/.terraform.d/plugin-cache\"" { next }
+    { print }
+    $0 == "# <<< terragrunt-workshop plugin-cache <<<" { in_block = 0 }
+  ' "$rc" >"$tmp"
+  mv -f "$tmp" "$rc"
 }
 
 persist_cache() {
-  local marker="# >>> terragrunt-workshop plugin-cache >>>"
+  local marker="# >>> terragrunt-workshop provider-cache >>>"
   local rc found=0
 
-  # terraform only uses the cache directory if it exists.
-  mkdir -p "$PLUGIN_CACHE_DIR"
-  export TF_PLUGIN_CACHE_DIR="$PLUGIN_CACHE_DIR"
-
   for rc in "${HOME}/.bashrc" "${HOME}/.zshrc"; do
-    # Only touch shells the user actually has.
     [ -f "$rc" ] || continue
     found=1
+    remove_old_cache_setting "$rc"
     grep -qF "$marker" "$rc" && continue
-    grep -q 'TF_PLUGIN_CACHE_DIR' "$rc" && continue
     printf '\n' >>"$rc"
     cache_block >>"$rc"
     CACHE_ADDED=1
-    step "set TF_PLUGIN_CACHE_DIR in ${rc} (shared provider cache saves disk)"
+    step "enabled Terragrunt provider caching in ${rc}"
   done
 
   if [ "$found" -eq 0 ]; then
     rc="${HOME}/.bashrc"
-    printf '\n' >>"$rc"
-    cache_block >>"$rc"
+    cache_block >"$rc"
     CACHE_ADDED=1
-    step "set TF_PLUGIN_CACHE_DIR in ${rc} (shared provider cache saves disk)"
+    step "enabled Terragrunt provider caching in ${rc}"
   fi
 }
 
@@ -446,9 +453,13 @@ if [ "$ENV_ADDED" -eq 1 ] && [ "$TG_LOG_FORMAT_WAS" != "bare" ]; then
   printf '         export TG_LOG_FORMAT=bare\n\n'
 fi
 
-if [ "$CACHE_ADDED" -eq 1 ] && [ -z "$TF_PLUGIN_CACHE_WAS" ]; then
-  printf '  !!   TF_PLUGIN_CACHE_DIR is saved for new terminals.\n'
-  printf '       To get the shared provider cache in this one:\n\n'
+if [ "$CACHE_ADDED" -eq 1 ] && [ -z "$TG_PROVIDER_CACHE_WAS" ]; then
+  printf '  !!   TG_PROVIDER_CACHE=1 is saved for new terminals.\n'
+  printf '       To enable it in this one:\n\n'
   # shellcheck disable=SC2016
-  printf '         export TF_PLUGIN_CACHE_DIR="$HOME/.terraform.d/plugin-cache"\n\n'
+  printf '         export TG_PROVIDER_CACHE=1\n\n'
+fi
+
+if [ -n "${TF_PLUGIN_CACHE_DIR:-}" ]; then
+  warn "TF_PLUGIN_CACHE_DIR is set in this shell; unset it before Terragrunt runs."
 fi

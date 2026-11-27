@@ -22,6 +22,8 @@ Each block ends with `;` to keep pasted blocks separate.
 cd "$(git rev-parse --show-toplevel)"
 make bootstrap
 export PATH="$HOME/.local/bin:$PATH"
+unset TF_PLUGIN_CACHE_DIR
+export TG_PROVIDER_CACHE="${TG_PROVIDER_CACHE:-1}"
 make check;
 ```
 
@@ -33,9 +35,12 @@ In Cloud Shell it also adds HCL syntax highlighting to the editor (the
 HashiCorp HCL extension, installed by boot). If `.hcl` files still look like
 plain text, run `Ctrl+Shift+P` → `Developer: Reload Window`.
 
-The same run installs `delta` (the diff viewer stop 3 uses) and sets
-`TG_LOG_FORMAT=bare` in your shell rc, so Terragrunt keeps the output the
-commands are about.
+The same run installs `delta` (the diff viewer stop 3 uses), sets
+`TG_LOG_FORMAT=bare`, and enables Terragrunt's shared provider cache in your
+shell rc. The commands above enable the cache in this terminal too. The
+Terragrunt cache avoids duplicate provider downloads and supports parallel
+runs; `TF_PLUGIN_CACHE_DIR` is unset here because Terraform's cache does not
+safely handle concurrent initialization.
 
 ## 2. Baseline — duplicated Terraform (5 min)
 
@@ -578,20 +583,26 @@ cd "$(git rev-parse --show-toplevel)"
 ```
 
 `mkdir` fails if the demo directory already exists; do not overwrite an
-unfinished exercise. Start Floci again if step 18 stopped it:
+unfinished exercise. Generate the dev and prod stacks:
 
 ```sh
-make floci-start && cd "$(git rev-parse --show-toplevel)/real-world/stack-demo/dev/us-east-1" && terragrunt stack generate && ls .terragrunt-stack && terragrunt stack run --non-interactive --parallelism 1 -- plan;
+cd "$(git rev-parse --show-toplevel)" && terragrunt stack generate --working-dir real-world/stack-demo/dev/us-east-1 && terragrunt stack generate --working-dir real-world/stack-demo/prod/us-east-1;
 ```
 
-The generated directory contains the same five units. The plan uses mocks
-for EKS and RDS when the generated VPC has no outputs. `stack run` regenerates
-the blueprint before running, so edit the blueprint or source units, not the
-generated files. Repeat for prod and compare its names and CIDR:
+Each `.terragrunt-stack` directory contains the same five units. Start Floci
+again if step 18 stopped it, and plan dev:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/stack-demo/prod/us-east-1"
-terragrunt stack generate && terragrunt stack run --non-interactive --parallelism 1 -- plan;
+make floci-start && cd "$(git rev-parse --show-toplevel)/real-world/stack-demo/dev/us-east-1" && terragrunt stack run --non-interactive --parallelism 1 -- plan;
+```
+
+The plan uses mocks for EKS and RDS when the generated VPC has no outputs.
+`stack run` regenerates the units before running, so edit the blueprint or
+source units, not the generated files. Plan prod separately and compare its
+names and CIDR:
+
+```sh
+cd "$(git rev-parse --show-toplevel)/real-world/stack-demo/prod/us-east-1" && terragrunt stack run --non-interactive --parallelism 1 -- plan;
 ```
 
 **Plan only.** The generated units have separate state paths under

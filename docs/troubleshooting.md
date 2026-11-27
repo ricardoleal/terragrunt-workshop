@@ -71,19 +71,24 @@ including Lambda, cannot run their workloads with this setup.
 
 ### `no space left on device`
 
-On Google Cloud Shell the home directory and `/var/lib/docker` share one
-small persistent disk, so the Floci images and the per-unit
-`.terragrunt-cache/` directories compete for the same space. Everything the
-workshop can re-create is removable at any time:
+Provider binaries can consume substantial disk space. Check available space
+and find provider directories before removing them:
 
 ```bash
-make flush          # remove .terragrunt-cache/ and .terraform/ everywhere
-make flush-docker   # also stop Floci and remove its Docker images
+df -h . /tmp "$HOME"
+find real-world/live -type d -path '*/.terragrunt-cache/*/.terraform/providers' -print
 ```
 
-State files and Floci's data directory under `$HOME` are never touched, so
-nothing you applied is lost; the next Terragrunt run or `make floci-start`
-rebuilds what was removed.
+From the repository root, and with no Terragrunt or Terraform commands running,
+remove only those provider directories if you need to reclaim space:
+
+```bash
+find real-world/live -type d -path '*/.terragrunt-cache/*/.terraform/providers' -prune -exec rm -rf -- {} +
+```
+
+The next initialization reinstalls the providers. Do not remove entire
+`.terragrunt-cache` or `.terraform` directories without checking for local
+state or other data first.
 
 If space is still short, find what else is using the disk:
 
@@ -92,9 +97,12 @@ docker system df
 du -sh ~/.[!.]* ~/* 2>/dev/null | sort -h | tail
 ```
 
-`make bootstrap` also sets `TF_PLUGIN_CACHE_DIR` so provider binaries are
-stored once and linked into each unit instead of copied, which keeps the
-caches small in the first place.
+`make bootstrap` enables `TG_PROVIDER_CACHE=1` in new shells. In the current
+shell, run `unset TF_PLUGIN_CACHE_DIR` and `export TG_PROVIDER_CACHE=1`.
+Terragrunt's provider cache supports parallel initialization; Terraform's
+`TF_PLUGIN_CACHE_DIR` does not. Remove any independently configured
+`TF_PLUGIN_CACHE_DIR` setting from your shell startup files before opening a
+new shell. Set `TG_PROVIDER_CACHE=0` to opt out.
 
 ## Terragrunt configuration and dependencies
 

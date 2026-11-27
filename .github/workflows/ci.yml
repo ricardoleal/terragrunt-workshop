@@ -172,8 +172,21 @@ jobs:
               "$HOME/.local/bin/terraform" version
               "$HOME/.local/bin/terragrunt" --version
 
-              # Second run must be a no-op, not a re-download.
+              # Migrate the old workshop-owned Terraform plugin cache setting.
+              printf "%s\n" \
+                "# >>> terragrunt-workshop plugin-cache >>>" \
+                "export TF_PLUGIN_CACHE_DIR=\"\$HOME/.terraform.d/plugin-cache\"" \
+                "# <<< terragrunt-workshop plugin-cache <<<" >> "$HOME/.bashrc"
+              printf "%s\n" "export TF_PLUGIN_CACHE_DIR=custom" >> "$HOME/.zshrc"
+
+              # Second run must not re-download or duplicate the new setting.
               bash scripts/bootstrap.sh
+              ! grep -Fq "export TF_PLUGIN_CACHE_DIR=" "$HOME/.bashrc"
+              grep -Fxq "export TF_PLUGIN_CACHE_DIR=custom" "$HOME/.zshrc"
+              test "$(grep -Fc "# >>> terragrunt-workshop provider-cache >>>" "$HOME/.bashrc")" -eq 1
+              test "$(grep -Fc "# >>> terragrunt-workshop provider-cache >>>" "$HOME/.zshrc")" -eq 1
+              bash -c "source \"\$HOME/.bashrc\"; test \"\$TG_PROVIDER_CACHE\" = 1"
+              TG_PROVIDER_CACHE=0 bash -c "source \"\$HOME/.bashrc\"; test \"\$TG_PROVIDER_CACHE\" = 0"
             '
 
       - name: Shellcheck
