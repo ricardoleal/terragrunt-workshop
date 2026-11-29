@@ -143,6 +143,8 @@ include "root" {
 Those two lines walk up from the unit folder until they find `root.hcl`.
 No `../../..` counting, so the same file works at any depth.
 
+![find_in_parent_folders walks up from dev/hello to root.hcl](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop1_find_in_parent_folders.png)
+
 Render the unit to see what the include added:
 
 ```sh
@@ -167,6 +169,8 @@ locals {
   env_cfg = read_terragrunt_config(find_in_parent_folders("env.hcl")).locals
 }
 ```
+
+![root.hcl and env.hcl combine into the rendered unit config](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop2_3_unit_assembly.png)
 
 Apply the same unit in both environments and compare the resource names:
 
@@ -406,6 +410,8 @@ config = {
 }
 ```
 
+![Each unit path maps to its own tfstate file](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop8_state_per_unit.png)
+
 List what that produced so far:
 
 ```sh
@@ -424,6 +430,8 @@ it is encrypted, so it **can** live in git. The tool is
 network. Use demo secrets only: this exercise prints them and stores them in
 local Terraform state. Bootstrap it once with
 <walkthrough-editor-open-file filePath="scripts/sops-bootstrap.sh">scripts/sops-bootstrap.sh</walkthrough-editor-open-file>:
+
+![SOPS and age encrypt and decrypt flow](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop9_sops_age_flow.png)
 
 ```sh
 cd "$(git rev-parse --show-toplevel)"
@@ -474,11 +482,7 @@ will:
 - Inspect how the subnet reads the VPC output and view the dependency graph.
 - Clean up the resources from parts 1 and 2.
 
-The VPC output flows to the subnet input:
-
-```terminal
-[vpc] -- id output --> [subnet]
-```
+![subnet reads a mock vpc id at plan and the real id at apply](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/part2_dependency_mock_vs_real.png)
 
 ## 11. Part 2 — dependencies, mock outputs and run order (7 min)
 
@@ -665,6 +669,8 @@ terragrunt render
 
 EKS and RDS depend on the VPC; S3 and Route 53 are independent. Deploy
 each unit separately to see the manual ordering. Start with the VPC:
+
+![EKS and RDS depend on VPC; S3 and Route 53 are independent](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/part3_dag_dev_prod.png)
 
 **Dependency graph:** display the graph to see which units require the VPC.
 
@@ -876,6 +882,8 @@ and reproduce a stack across environments.
 **Approach:** Compare two ways to organize the same units. You will inspect the
 existing implicit stacks, generate isolated explicit stacks from a blueprint,
 plan them without applying, and clean up the generated files.
+
+![Implicit stacks are discovered; explicit stacks are generated from a blueprint](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/extra_implicit_vs_explicit_stacks.png)
 
 ## 19. Extra — implicit stacks (3 min)
 
