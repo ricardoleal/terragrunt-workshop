@@ -642,10 +642,13 @@ the data.
 
 ## 14. Part 3 — set the project (5 min)
 
-Before deploying either environment, open
-<walkthrough-editor-select-regex filePath="real-world/project.hcl" regex="^[ \t]*project[ \t]*=[^\n]*\n[ \t]*dns_name[ \t]*=[^\n]*">real-world/project.hcl</walkthrough-editor-select-regex>
-and choose values for `project` and `dns_name`. You can use the starter values
-(`tgw` and `workshop.invalid`) for this exercise.
+> **Before deploying:** Open
+> <walkthrough-editor-select-regex filePath="real-world/project.hcl" regex="^[ \t]*project[ \t]*=[^\n]*\n[ \t]*dns_name[ \t]*=[^\n]*">real-world/project.hcl</walkthrough-editor-select-regex>
+> and choose values for `project` and `dns_name`. The starter values
+> (`tgw` and `workshop.invalid`) work for this exercise.
+
+
+
 Use 3–12 lowercase letters, digits or hyphens for `project`, starting
 and ending with a letter or digit. Keep the DNS name under `.invalid` so it
 cannot be confused with real DNS. Both environments inherit these settings.
@@ -1064,6 +1067,8 @@ This tutorial is the workshop. The README contains setup and reference links.
 
 <walkthrough-editor-open-file filePath="README.md">Open the workshop README</walkthrough-editor-open-file>
 
+[![GitHub repository: terragrunt-workshop](https://img.shields.io/badge/GitHub-terragrunt--workshop-181717?logo=github&logoColor=white)](https://github.com/ricardoleal/terragrunt-workshop)
+
 [![GitHub profile: ricardoleal](https://img.shields.io/badge/GitHub-ricardoleal-181717?logo=github&logoColor=white)](https://github.com/ricardoleal)
 
-[![GitHub repository: terragrunt-workshop](https://img.shields.io/badge/GitHub-terragrunt--workshop-181717?logo=github&logoColor=white)](https://github.com/ricardoleal/terragrunt-workshop)
+[![LinkedIn: lealricardo](https://img.shields.io/badge/LinkedIn-lealricardo-0A66C2)](https://www.linkedin.com/in/lealricardo/)
