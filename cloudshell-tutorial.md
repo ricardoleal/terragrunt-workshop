@@ -27,7 +27,22 @@ Workshop applies are interactive: review the changes and enter `yes` to
 approve or `no` to cancel. **Warning:** Cleanup commands destroy resources
 automatically, without confirmation.
 
-**Tip:** Use the Back and Continue/Forward buttons to move between steps.
+## Navigate Cloud Shell
+
+The icons below are visual references. Use the matching controls in Cloud
+Shell; the icons in this tutorial are not buttons.
+
+- <walkthrough-cloud-shell-icon></walkthrough-cloud-shell-icon> **Cloud Shell:**
+  open the terminal from the Google Cloud console and run the workshop commands.
+  In the editor, <walkthrough-editor-spotlight spotlightId="menu-terminal">highlight the Terminal menu</walkthrough-editor-spotlight>.
+- <walkthrough-cloud-shell-editor-icon></walkthrough-cloud-shell-editor-icon>
+  **Editor:** open the repository files. Tutorial file links open them in the
+  editor. <walkthrough-editor-spotlight spotlightId="file-explorer">Highlight the file explorer</walkthrough-editor-spotlight>.
+- <walkthrough-web-preview-icon></walkthrough-web-preview-icon> **Web Preview:**
+  open a service running in Cloud Shell. Part 3 uses port `4500` for its dashboard.
+
+Use the tutorial's **Back** and **Continue/Forward** buttons to move between
+steps. Use a command block's copy button to place its commands in the terminal.
 
 ## Part 0 — bootstrap
 
@@ -628,9 +643,9 @@ the data.
 ## 14. Part 3 — set the project (5 min)
 
 Before deploying either environment, open
-<walkthrough-editor-open-file filePath="real-world/project.hcl">real-world/project.hcl</walkthrough-editor-open-file>
-and fill in `project` and `dns_name`. The starter values are `tgw` and
-`workshop.invalid`; replace them or enter those values for the exercise.
+<walkthrough-editor-select-regex filePath="real-world/project.hcl" regex="^[ \t]*project[ \t]*=[^\n]*\n[ \t]*dns_name[ \t]*=[^\n]*">real-world/project.hcl</walkthrough-editor-select-regex>
+and choose values for `project` and `dns_name`. You can use the starter values
+(`tgw` and `workshop.invalid`) for this exercise.
 Use 3–12 lowercase letters, digits or hyphens for `project`, starting
 and ending with a letter or digit. Keep the DNS name under `.invalid` so it
 cannot be confused with real DNS. Both environments inherit these settings.
@@ -1048,3 +1063,7 @@ its own generated stack and state before cleaning the generated files.
 This tutorial is the workshop. The README contains setup and reference links.
 
 <walkthrough-editor-open-file filePath="README.md">Open the workshop README</walkthrough-editor-open-file>
+
+[![GitHub profile: ricardoleal](https://img.shields.io/badge/GitHub-ricardoleal-181717?logo=github&logoColor=white)](https://github.com/ricardoleal)
+
+[![GitHub repository: terragrunt-workshop](https://img.shields.io/badge/GitHub-terragrunt--workshop-181717?logo=github&logoColor=white)](https://github.com/ricardoleal/terragrunt-workshop)
