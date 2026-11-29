@@ -39,6 +39,8 @@ provider downloads consume limited disk space.
 
 ## 1. Install the tools (5 min)
 
+Run these commands in Bash, the default Cloud Shell terminal.
+
 ```sh
 cd "$(git rev-parse --show-toplevel)"
 make bootstrap
@@ -47,15 +49,12 @@ unset TF_PLUGIN_CACHE_DIR
 unset TG_NON_INTERACTIVE TG_WORKING_DIR TF_INPUT TF_CLI_ARGS TF_CLI_ARGS_apply TF_CLI_ARGS_destroy
 export TG_PROVIDER_CACHE="${TG_PROVIDER_CACHE:-1}"
 make check
+source ~/.bashrc
 ```
 
-In Cloud Shell's Bash terminal, reload the updated `.bashrc` to activate the
-workshop settings and `tgw-root` in this terminal. This also re-runs your other
-shell settings and may change your prompt.
-
-```sh
-source "$HOME/.bashrc"
-```
+The final command reloads `.bashrc` to activate the workshop settings and
+`tgw-root` in this terminal. It also re-runs your other shell settings and may
+change your prompt.
 
 Reapply the workshop settings in case your shell configuration changed them:
 

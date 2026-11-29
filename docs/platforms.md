@@ -56,11 +56,14 @@ Use the **Open in Cloud Shell** badge in the repository README, or open
 git clone https://github.com/ricardoleal/terragrunt-workshop.git
 cd terragrunt-workshop
 make bootstrap
+source ~/.bashrc
 export PATH="$HOME/.local/bin:$PATH"
 make check
 cloudshell launch-tutorial cloudshell-tutorial.md
 ```
 
+Cloud Shell uses Bash by default. Reloading `.bashrc` also re-runs your other
+shell settings; the tutorial restores its required environment afterward.
 The tutorial opens files and copies shell commands into the terminal. If you
 close it, launch it again with the last command above. `$HOME` persists across
 Cloud Shell sessions, so the repository and installed tools remain available.

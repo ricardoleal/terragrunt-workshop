@@ -494,15 +494,4 @@ if [ -n "${TF_PLUGIN_CACHE_DIR:-}" ]; then
   warn "TF_PLUGIN_CACHE_DIR is set in this shell; unset it before Terragrunt runs."
 fi
 
-printf '  ..   tgw-root is saved in workshop-configured shell startup files.\n'
-printf '       New interactive terminals that read them can use it.\n'
-printf '       To reload an updated startup file in this terminal:\n'
-# shellcheck disable=SC2016
-printf '         Bash: source "$HOME/.bashrc"\n'
-# shellcheck disable=SC2016
-printf '         Zsh:  source "$HOME/.zshrc"\n'
-printf '       Reloading also re-runs your other shell settings.\n'
-printf '       Or define just the alias in this terminal:\n\n'
-printf "         alias tgw-root='git rev-parse --show-toplevel'\n\n"
-# shellcheck disable=SC2016
-printf '       Example: cd "$(tgw-root)/dev/hello"\n\n'
+printf '  ..   tgw-root is available after reloading your updated shell startup file.\n'
