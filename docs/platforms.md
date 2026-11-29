@@ -22,8 +22,16 @@ Terragrunt versions, and `git-delta`. The workshop does not need `sudo`.
 Open the Cloud Shell tutorial in a Markdown preview and follow its commands.
 
 Bootstrap also adds the `tgw-root` alias to the Bash and Zsh startup files it
-updates. New interactive terminals that read those files can use it. To use it
-in the current terminal, run:
+updates. New interactive terminals that read those files can use it. To reload
+an updated Bash startup file in the current terminal, run:
+
+```bash
+source "$HOME/.bashrc"
+```
+
+For Zsh, reload `~/.zshrc` instead. Reloading also re-runs your other shell
+settings; check that it has not restored conflicting Terragrunt or Terraform
+environment variables. Alternatively, define just the alias:
 
 ```bash
 alias tgw-root='git rev-parse --show-toplevel'

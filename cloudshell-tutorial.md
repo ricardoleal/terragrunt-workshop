@@ -49,6 +49,23 @@ export TG_PROVIDER_CACHE="${TG_PROVIDER_CACHE:-1}"
 make check
 ```
 
+In Cloud Shell's Bash terminal, reload the updated `.bashrc` to activate the
+workshop settings and `tgw-root` in this terminal. This also re-runs your other
+shell settings and may change your prompt.
+
+```sh
+source "$HOME/.bashrc"
+```
+
+Reapply the workshop settings in case your shell configuration changed them:
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+unset TF_PLUGIN_CACHE_DIR
+unset TG_NON_INTERACTIVE TG_WORKING_DIR TF_INPUT TF_CLI_ARGS TF_CLI_ARGS_apply TF_CLI_ARGS_destroy
+export TG_PROVIDER_CACHE="${TG_PROVIDER_CACHE:-1}"
+```
+
 Three green `ok` lines means `terraform`, `terragrunt` and `tenv` are ready.
 `make bootstrap` installs `tenv` plus the versions pinned in
 `.terraform-version` and `.terragrunt-version`, all checksum-verified.
@@ -65,8 +82,8 @@ runs; `TF_PLUGIN_CACHE_DIR` is unset here because Terraform's cache does not
 safely handle concurrent initialization.
 
 `make bootstrap` adds the `tgw-root` alias to the Bash and Zsh startup files it
-updates. New interactive terminals that read those files can use it. To use it
-in this terminal, run:
+updates. New interactive terminals that read those files can use it. If you
+did not reload an updated startup file, define it in this terminal:
 
 ```sh
 alias tgw-root='git rev-parse --show-toplevel'

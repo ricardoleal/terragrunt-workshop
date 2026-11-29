@@ -496,7 +496,13 @@ fi
 
 printf '  ..   tgw-root is saved in workshop-configured shell startup files.\n'
 printf '       New interactive terminals that read them can use it.\n'
-printf '       To use it in this terminal, run:\n\n'
+printf '       To reload an updated startup file in this terminal:\n'
+# shellcheck disable=SC2016
+printf '         Bash: source "$HOME/.bashrc"\n'
+# shellcheck disable=SC2016
+printf '         Zsh:  source "$HOME/.zshrc"\n'
+printf '       Reloading also re-runs your other shell settings.\n'
+printf '       Or define just the alias in this terminal:\n\n'
 printf "         alias tgw-root='git rev-parse --show-toplevel'\n\n"
 # shellcheck disable=SC2016
 printf '       Example: cd "$(tgw-root)/dev/hello"\n\n'
