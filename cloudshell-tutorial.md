@@ -89,15 +89,22 @@ alias tgw-root='git rev-parse --show-toplevel'
 ```
 
 From anywhere inside a Git checkout, `tgw-root` prints its root. For example,
-`cd "$(tgw-root)/dev/hello"` moves into the dev `hello` unit. The commands
-below use the full Git command so they also work without the alias.
+`cd "$(tgw-root)/dev/hello"` moves into the dev `hello` unit. The first
+bootstrap command uses the full Git command because the alias is not active
+yet. Subsequent commands use the alias.
+
+Check that the alias prints the repository root before continuing:
+
+```sh
+tgw-root
+```
 
 ## Part 1 — shared configuration and functions
 
 **Problem:** Separate `dev` and `prod` Terraform configurations duplicate settings,
 making changes harder to maintain consistently.
 
-![Dev and prod duplicate backend and provider configuration while their provider constraints and name lengths differ.](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/part1_baseline_duplicated_terraform.png)
+![Dev and prod duplicate backend and provider configuration while their provider constraints and name lengths differ.](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/part1_baseline_duplicated_terraform.svg)
 
 **Approach:** Start with that duplication, then explore how Terragrunt shares
 settings while keeping environment-specific values separate. You will:
@@ -116,7 +123,7 @@ and <walkthrough-editor-open-file filePath="baseline/prod/main.tf">baseline/prod
 These are independent, plain Terraform configurations:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)"
+cd "$(tgw-root)"
 ```
 
 Compare the dev and prod Terraform configurations side by side.
@@ -143,12 +150,12 @@ include "root" {
 Those two lines walk up from the unit folder until they find `root.hcl`.
 No `../../..` counting, so the same file works at any depth.
 
-![find_in_parent_folders walks up from dev/hello to root.hcl](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop1_find_in_parent_folders.png)
+![find_in_parent_folders walks up from dev/hello to root.hcl](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop1_find_in_parent_folders.svg)
 
 Render the unit to see what the include added:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/dev/hello"
+cd "$(tgw-root)/dev/hello"
 terragrunt render
 ```
 
@@ -170,12 +177,12 @@ locals {
 }
 ```
 
-![root.hcl and env.hcl combine into the rendered unit config](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop2_3_unit_assembly.png)
+![root.hcl and env.hcl combine into the rendered unit config](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop2_3_unit_assembly.svg)
 
 Apply the same unit in both environments and compare the resource names:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/dev/hello"
+cd "$(tgw-root)/dev/hello"
 terragrunt apply
 ```
 
@@ -189,7 +196,7 @@ Switch to `prod`'s `hello` unit and apply it. Terragrunt reads `prod`'s `env.hcl
 and uses a separate state file. Review the plan and confirm the apply.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/prod/hello"
+cd "$(tgw-root)/prod/hello"
 terragrunt apply
 ```
 
@@ -223,14 +230,14 @@ mkdir -p "$HOME/.cache/terragrunt-workshop/tour"
 its outputs for comparison, excluding the two named demo-secret fields.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/dev/tour" && terragrunt apply
+cd "$(tgw-root)/dev/tour" && terragrunt apply
 terragrunt output values | sed '/"api_token" =/d; /"db_password" =/d' > "$HOME/.cache/terragrunt-workshop/tour/dev-tour.hcl"
 ```
 
 **Prod:** apply the tour for the second file:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/prod/tour"
+cd "$(tgw-root)/prod/tour"
 terragrunt apply
 ```
 
@@ -263,7 +270,7 @@ all the work is in the shared `tour.hcl`. Compare the code only: filter `#`
 comments into the private output directory without changing the source files.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)" && sed -E 's/(^|[[:space:]])#.*$//' dev/tour/terragrunt.hcl > "$HOME/.cache/terragrunt-workshop/tour/dev-code.hcl"
+cd "$(tgw-root)" && sed -E 's/(^|[[:space:]])#.*$//' dev/tour/terragrunt.hcl > "$HOME/.cache/terragrunt-workshop/tour/dev-code.hcl"
 sed -E 's/(^|[[:space:]])#.*$//' prod/tour/terragrunt.hcl > "$HOME/.cache/terragrunt-workshop/tour/prod-code.hcl"
 ```
 
@@ -294,7 +301,7 @@ The same values stop 3 saved. Filter the live output down to the
 pure-function results:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/dev/tour" && terragrunt output values | grep -E '"(fallback_size|size|queue_name|slug|version)"'
+cd "$(tgw-root)/dev/tour" && terragrunt output values | grep -E '"(fallback_size|size|queue_name|slug|version)"'
 ```
 
 - `fallback_size = "small"` — `try()`: `env.hcl` has no `instance_size`
@@ -324,7 +331,7 @@ Read the value currently stored for the `dev` tour. If the variable was unset
 when it was last applied, the value is `demo`.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/dev/tour"
+cd "$(tgw-root)/dev/tour"
 terragrunt output values | grep tour_mode
 ```
 
@@ -410,12 +417,12 @@ config = {
 }
 ```
 
-![Each unit path maps to its own tfstate file](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop8_state_per_unit.png)
+![Each unit path maps to its own tfstate file](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop8_state_per_unit.svg)
 
 List what that produced so far:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)"
+cd "$(tgw-root)"
 find .state -name '*.tfstate' | sort
 ```
 
@@ -431,10 +438,10 @@ network. Use demo secrets only: this exercise prints them and stores them in
 local Terraform state. Bootstrap it once with
 <walkthrough-editor-open-file filePath="scripts/sops-bootstrap.sh">scripts/sops-bootstrap.sh</walkthrough-editor-open-file>:
 
-![SOPS and age encrypt and decrypt flow](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop9_sops_age_flow.png)
+![SOPS and age encrypt and decrypt flow](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/stop9_sops_age_flow.svg)
 
 ```sh
-cd "$(git rev-parse --show-toplevel)"
+cd "$(tgw-root)"
 ./scripts/sops-bootstrap.sh
 ```
 
@@ -455,7 +462,7 @@ Apply the `dev` tour with the `age` key available. After a successful apply,
 display the two decrypted demo values. These values also enter local state.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/dev/tour"
+cd "$(tgw-root)/dev/tour"
 terragrunt apply
 terragrunt output values | grep -E "db_password|api_token"
 ```
@@ -482,7 +489,7 @@ will:
 - Inspect how the subnet reads the VPC output and view the dependency graph.
 - Clean up the resources from parts 1 and 2.
 
-![subnet reads a mock vpc id at plan and the real id at apply](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/part2_dependency_mock_vs_real.png)
+![subnet reads a mock vpc id at plan and the real id at apply](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/part2_dependency_mock_vs_real.svg)
 
 ## 11. Part 2 — dependencies, mock outputs and run order (7 min)
 
@@ -496,7 +503,7 @@ vpc_id = dependency.vpc.outputs.id
 **Plan:** plan the whole `dev` stack and watch `vpc` finish before `subnet` starts:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/dev"
+cd "$(tgw-root)/dev"
 terragrunt run --all --filter './hello' --filter './tour' --filter './vpc' --filter './subnet' -- plan
 ```
 
@@ -508,7 +515,7 @@ outputs already exist, plan uses them instead.
 **Apply:** apply the VPC before its dependent subnet, confirming each plan:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/dev/vpc"
+cd "$(tgw-root)/dev/vpc"
 terragrunt apply
 ```
 
@@ -522,7 +529,7 @@ Move to the subnet unit and approve its apply. Terragrunt reads the VPC
 output from the dependency instead of using a mock.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/dev/subnet"
+cd "$(tgw-root)/dev/subnet"
 terragrunt apply
 ```
 
@@ -536,7 +543,7 @@ terragrunt output -raw id
 VPC id. Return to the stack directory to print the dependency graph:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/dev"
+cd "$(tgw-root)/dev"
 terragrunt dag graph
 ```
 
@@ -546,8 +553,8 @@ terragrunt dag graph
 without asking for confirmation. Run them only when you are ready to clean up:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/dev" && terragrunt run --all --non-interactive --filter './hello' --filter './tour' --filter './vpc' --filter './subnet' -- destroy -auto-approve
-cd "$(git rev-parse --show-toplevel)/prod" && terragrunt run --all --non-interactive --filter './hello' --filter './tour' -- destroy -auto-approve
+cd "$(tgw-root)/dev" && terragrunt run --all --non-interactive --filter './hello' --filter './tour' --filter './vpc' --filter './subnet' -- destroy -auto-approve
+cd "$(tgw-root)/prod" && terragrunt run --all --non-interactive --filter './hello' --filter './tour' -- destroy -auto-approve
 ```
 
 `dev` had all four units applied; `prod` only ran `hello` and `tour`. Terraform
@@ -576,7 +583,7 @@ Start the pinned local AWS emulator. This step requires Docker and the Docker
 Compose plugin; Cloud Shell provides Docker. The first run downloads the image:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)"
+cd "$(tgw-root)"
 make floci-start
 make floci-status
 ```
@@ -633,7 +640,7 @@ change the environment name and VPC CIDR. The unit files are identical:
 **Compare unit code:** no output means the two VPC configurations match.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)"
+cd "$(tgw-root)"
 delta --side-by-side --paging=never real-world/live/dev/us-east-1/vpc/terragrunt.hcl real-world/live/prod/us-east-1/vpc/terragrunt.hcl
 ```
 
@@ -653,7 +660,7 @@ the includes produce (with the starter project) `tgw-dev-use1-vpc` with `10.42.0
 Look for its dev name and CIDR.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/dev/us-east-1/vpc"
+cd "$(tgw-root)/real-world/live/dev/us-east-1/vpc"
 terragrunt render
 ```
 
@@ -661,7 +668,7 @@ terragrunt render
 dev's.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/prod/us-east-1/vpc"
+cd "$(tgw-root)/real-world/live/prod/us-east-1/vpc"
 terragrunt render
 ```
 
@@ -670,12 +677,12 @@ terragrunt render
 EKS and RDS depend on the VPC; S3 and Route 53 are independent. Deploy
 each unit separately to see the manual ordering. Start with the VPC:
 
-![EKS and RDS depend on VPC; S3 and Route 53 are independent](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/part3_dag_dev_prod.png)
+![EKS and RDS depend on VPC; S3 and Route 53 are independent](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/part3_dag_dev_prod.svg)
 
 **Dependency graph:** display the graph to see which units require the VPC.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/dev/us-east-1"
+cd "$(tgw-root)/real-world/live/dev/us-east-1"
 terragrunt dag graph
 ```
 
@@ -683,7 +690,7 @@ terragrunt dag graph
 applying them.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/dev/us-east-1/vpc"
+cd "$(tgw-root)/real-world/live/dev/us-east-1/vpc"
 terragrunt plan
 ```
 
@@ -700,7 +707,7 @@ real VPC outputs; mocks are only allowed for `plan` and `validate`, never
 **EKS:** plan dev EKS using the VPC outputs produced by the previous apply.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/dev/us-east-1/eks"
+cd "$(tgw-root)/real-world/live/dev/us-east-1/eks"
 terragrunt plan
 ```
 
@@ -713,7 +720,7 @@ terragrunt apply
 **RDS:** plan dev RDS with the VPC dependency's real outputs.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/dev/us-east-1/rds"
+cd "$(tgw-root)/real-world/live/dev/us-east-1/rds"
 terragrunt plan
 ```
 
@@ -730,7 +737,7 @@ to see its configuration:
 Plan the independent dev S3 unit and inspect the proposed bucket settings.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/dev/us-east-1/s3"
+cd "$(tgw-root)/real-world/live/dev/us-east-1/s3"
 terragrunt plan
 ```
 
@@ -744,7 +751,7 @@ terragrunt apply
 confirm the proposed changes.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/dev/us-east-1/route53" && terragrunt plan
+cd "$(tgw-root)/real-world/live/dev/us-east-1/route53" && terragrunt plan
 terragrunt apply
 ```
 
@@ -767,7 +774,7 @@ graph and can plan up to two independent units concurrently:
 shows each unit's result.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/prod/us-east-1"
+cd "$(tgw-root)/real-world/live/prod/us-east-1"
 terragrunt run --all --parallelism 2 -- plan
 ```
 
@@ -779,35 +786,35 @@ approves changes, so do not use it for this exercise.
 **VPC:** apply prod VPC first, reviewing and approving its changes before continuing.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/prod/us-east-1/vpc"
+cd "$(tgw-root)/real-world/live/prod/us-east-1/vpc"
 terragrunt apply
 ```
 
 **EKS:** apply prod EKS using the newly available prod VPC outputs.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/prod/us-east-1/eks"
+cd "$(tgw-root)/real-world/live/prod/us-east-1/eks"
 terragrunt apply
 ```
 
 **RDS:** apply prod RDS using the same prod VPC dependency.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/prod/us-east-1/rds"
+cd "$(tgw-root)/real-world/live/prod/us-east-1/rds"
 terragrunt apply
 ```
 
 **S3:** apply the independent prod unit and inspect its bucket changes.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/prod/us-east-1/s3"
+cd "$(tgw-root)/real-world/live/prod/us-east-1/s3"
 terragrunt apply
 ```
 
 **Route 53:** apply the independent prod unit and inspect its DNS changes.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/prod/us-east-1/route53"
+cd "$(tgw-root)/real-world/live/prod/us-east-1/route53"
 terragrunt apply
 ```
 
@@ -827,7 +834,7 @@ Read the VPC outputs that the other units consume:
 Read the dev VPC ID as plain text from the VPC unit's state.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/dev/us-east-1/vpc"
+cd "$(tgw-root)/real-world/live/dev/us-east-1/vpc"
 terragrunt output -raw vpc_id
 ```
 
@@ -840,7 +847,7 @@ terragrunt output -json public_subnets
 Switch to prod's VPC unit and read its VPC ID for comparison.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/prod/us-east-1/vpc"
+cd "$(tgw-root)/real-world/live/prod/us-east-1/vpc"
 terragrunt output -raw vpc_id
 ```
 
@@ -857,16 +864,16 @@ for confirmation. Destroy prod in dependency order. Skip this command if you
 did not apply prod:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/prod/us-east-1" && terragrunt run --all --parallelism 1 --non-interactive -- destroy -auto-approve
+cd "$(tgw-root)/real-world/live/prod/us-east-1" && terragrunt run --all --parallelism 1 --non-interactive -- destroy -auto-approve
 ```
 
 Once prod cleanup succeeds, destroy dev and stop both Floci and the dashboard.
 Stopping containers does not remove Floci's persisted data:
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/dev/us-east-1"
+cd "$(tgw-root)/real-world/live/dev/us-east-1"
 terragrunt run --all --parallelism 1 --non-interactive -- destroy -auto-approve
-cd "$(git rev-parse --show-toplevel)"
+cd "$(tgw-root)"
 make floci-stop
 ```
 
@@ -883,7 +890,7 @@ and reproduce a stack across environments.
 existing implicit stacks, generate isolated explicit stacks from a blueprint,
 plan them without applying, and clean up the generated files.
 
-![Implicit stacks are discovered; explicit stacks are generated from a blueprint](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/extra_implicit_vs_explicit_stacks.png)
+![Implicit stacks are discovered; explicit stacks are generated from a blueprint](https://raw.githubusercontent.com/ricardoleal/terragrunt-workshop/main/images/extra_implicit_vs_explicit_stacks.svg)
 
 ## 19. Extra — implicit stacks (3 min)
 
@@ -895,14 +902,14 @@ planned prod as a stack and applied its units individually.
 Display the dev implicit stack's dependency graph.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/dev/us-east-1"
+cd "$(tgw-root)/real-world/live/dev/us-east-1"
 terragrunt dag graph
 ```
 
 Display the prod graph and compare its dependency structure with dev's.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/live/prod/us-east-1" && terragrunt dag graph
+cd "$(tgw-root)/real-world/live/prod/us-east-1" && terragrunt dag graph
 ```
 
 In both graphs EKS and RDS depend on VPC; S3 and Route 53 are independent.
@@ -930,7 +937,7 @@ and blueprint files for both environments.
 stop before the copy commands to avoid overwriting an existing demo.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)"
+cd "$(tgw-root)"
 mkdir real-world/stack-demo
 cp real-world/stack-project.hcl real-world/stack-demo/project.hcl
 mkdir -p real-world/stack-demo/dev/us-east-1
@@ -950,7 +957,7 @@ Generate dev's explicit stack from its blueprint. This writes unit
 configurations under `.terragrunt-stack`; it does not apply resources.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/stack-demo/dev/us-east-1"
+cd "$(tgw-root)/real-world/stack-demo/dev/us-east-1"
 terragrunt stack generate
 ```
 
@@ -958,7 +965,7 @@ Generate the prod stack in its own directory, using prod's environment
 settings.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/stack-demo/prod/us-east-1"
+cd "$(tgw-root)/real-world/stack-demo/prod/us-east-1"
 terragrunt stack generate
 ```
 
@@ -969,7 +976,7 @@ Start Floci from the repository root and wait for it and the dashboard to
 become ready.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)"
+cd "$(tgw-root)"
 make floci-start
 ```
 
@@ -977,7 +984,7 @@ Plan the generated dev units one at a time in dependency order. This does
 not apply the plan.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/stack-demo/dev/us-east-1"
+cd "$(tgw-root)/real-world/stack-demo/dev/us-east-1"
 terragrunt stack run --parallelism 1 -- plan
 ```
 
@@ -990,7 +997,7 @@ Plan the generated prod units without applying them; compare the resulting
 names and CIDR with dev's plan.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)/real-world/stack-demo/prod/us-east-1"
+cd "$(tgw-root)/real-world/stack-demo/prod/us-east-1"
 terragrunt stack run --parallelism 1 -- plan
 ```
 
@@ -1009,7 +1016,7 @@ for destroying applied resources. The following command automatically removes
 the generated files and demo blueprints without prompting.
 
 ```sh
-cd "$(git rev-parse --show-toplevel)" && (set -e; for env in dev prod; do terragrunt stack clean --working-dir "real-world/stack-demo/$env/us-east-1" --non-interactive; rm "real-world/stack-demo/$env/us-east-1/terragrunt.stack.hcl" "real-world/stack-demo/$env/us-east-1/region.hcl" "real-world/stack-demo/$env/environment.hcl"; rmdir "real-world/stack-demo/$env/us-east-1" "real-world/stack-demo/$env"; done; rm real-world/stack-demo/project.hcl; rmdir real-world/stack-demo; make floci-stop)
+cd "$(tgw-root)" && (set -e; for env in dev prod; do terragrunt stack clean --working-dir "real-world/stack-demo/$env/us-east-1" --non-interactive; rm "real-world/stack-demo/$env/us-east-1/terragrunt.stack.hcl" "real-world/stack-demo/$env/us-east-1/region.hcl" "real-world/stack-demo/$env/environment.hcl"; rmdir "real-world/stack-demo/$env/us-east-1" "real-world/stack-demo/$env"; done; rm real-world/stack-demo/project.hcl; rmdir real-world/stack-demo; make floci-stop)
 ```
 
 If a plan or cleanup fails, inspect the error and finish cleanup before

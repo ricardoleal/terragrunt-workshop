@@ -10,6 +10,7 @@
 
 # The mirror module: no resources, it only echoes the computed
 # `values` map back as outputs.
+# https://docs.terragrunt.com/reference/hcl/functions/get_repo_root/
 terraform {
   source = "${get_repo_root()}/modules/tour"
 }
@@ -19,33 +20,44 @@ locals {
 
   # read_terragrunt_config opens env.hcl; find_in_parent_folders
   # walks up until it finds it. Same two lines work from any depth.
+  # https://docs.terragrunt.com/reference/hcl/functions/read_terragrunt_config/
+  # https://docs.terragrunt.com/reference/hcl/functions/find_in_parent_folders/
   env_cfg = read_terragrunt_config(find_in_parent_folders("env.hcl")).locals
 
   # get_env reads your shell; second value is the fallback.
+  # https://docs.terragrunt.com/reference/hcl/functions/get_env/
   tour_mode = get_env("TOUR_MODE", "demo")
 
   # ---- Section 2: paths -----------------------------------------
 
   # Folder of the unit's terragrunt.hcl (absolute) — also when the
   # locals live in this included file.
+  # https://docs.terragrunt.com/reference/hcl/functions/get_terragrunt_dir/
   here = get_terragrunt_dir()
 
   # Folder of root.hcl — handy for files shared by all units
   # (here: the sample data used in the next section).
+  # https://docs.terragrunt.com/reference/hcl/functions/get_parent_terragrunt_dir/
   parent = get_parent_terragrunt_dir()
 
   # From the root folder DOWN to here:  dev/tour / prod/tour
+  # https://docs.terragrunt.com/reference/hcl/functions/path_relative_to_include/
   from_root = path_relative_to_include()
 
   # From here back UP to the root folder:  ../..
+  # https://docs.terragrunt.com/reference/hcl/functions/path_relative_from_include/
   to_root = path_relative_from_include()
 
   # Git repository root, and where this unit sits in it.
+  # https://docs.terragrunt.com/reference/hcl/functions/get_path_from_repo_root/
+  # https://docs.terragrunt.com/reference/hcl/functions/get_path_to_repo_root/
   repo_root = get_repo_root()
   from_repo = get_path_from_repo_root() # <env>/tour
   to_repo   = get_path_to_repo_root()   # ../..
 
   # Names you can derive from paths.
+  # https://opentofu.org/docs/language/functions/basename/
+  # https://opentofu.org/docs/language/functions/dirname/
   stack    = basename(get_terragrunt_dir())          # tour
   unit_env = basename(dirname(get_terragrunt_dir())) # dev or prod
 
@@ -55,40 +67,55 @@ locals {
   # command's own output off stdout; without it every read of this file would
   # print the short SHA, and stop 3 saves that output to a file.
   # Runs every time the file is read: keep it fast, never print secrets.
+  # https://docs.terragrunt.com/reference/hcl/functions/run_cmd/
   git_sha = run_cmd("--terragrunt-quiet", "git", "rev-parse", "--short", "HEAD")
 
   # Which operating system terragrunt is running on.
+  # https://docs.terragrunt.com/reference/hcl/functions/get_platform/
   os = get_platform()
 
   # ---- Section 6: normal Terraform functions --------------------
+  # Terragrunt supports OpenTofu-compatible built-in functions:
+  # https://docs.terragrunt.com/reference/hcl/functions/#opentofuterraform-built-in-functions
 
   # merge: shared defaults + overrides, last one wins.
+  # https://opentofu.org/docs/language/functions/merge/
   common = { team = "platform", managed_by = "terragrunt" }
   merged = merge(local.common, { name = "orders-${local.env_cfg.env}", retention = 3600 })
 
   # try: fall back instead of crashing. env.hcl has no
   # instance_size, so the fallback wins here.
+  # https://opentofu.org/docs/language/functions/try/
   fallback_size = try(local.env_cfg.instance_size, "small")
 
   # lookup: read a map key with a default.
+  # https://opentofu.org/docs/language/functions/lookup/
   sizes = { dev = "small", prod = "large" }
   size  = lookup(local.sizes, local.env_cfg.env, "small")
 
   # format: build text with placeholders.
+  # https://opentofu.org/docs/language/functions/format/
   queue_name = format("%s-%s-queue", local.env_cfg.env, "orders")
 
   # split + join: cut a path into pieces, glue them back differently.
+  # https://opentofu.org/docs/language/functions/split/
+  # https://opentofu.org/docs/language/functions/join/
   parts = split("/", path_relative_to_include()) # ["<env>", "tour"]
   slug  = join("-", local.parts)                 # <env>-tour
 
   # regex: pull part of a text out.
+  # https://opentofu.org/docs/language/functions/regex/
   version = regex("v([0-9]+\\.[0-9]+\\.[0-9]+)", "release-v1.2.3")[0] # 1.2.3
 
   # file + jsondecode / yamldecode: read data files.
+  # https://opentofu.org/docs/language/functions/file/
+  # https://opentofu.org/docs/language/functions/jsondecode/
+  # https://opentofu.org/docs/language/functions/yamldecode/
   config = jsondecode(file("${local.parent}/data/config.json"))
   tags   = yamldecode(file("${local.parent}/data/tags.yaml"))
 
   # templatefile: read a file and fill in placeholders.
+  # https://opentofu.org/docs/language/functions/templatefile/
   user_data = templatefile("${local.parent}/data/init.sh.tpl", { env = local.env_cfg.env })
 
   # ---- Section 5: secrets via sops ------------------------------
@@ -97,6 +124,7 @@ locals {
   # encrypted for another key, try() falls back instead of
   # crashing — the same try() pattern as above. Terragrunt needs
   # SOPS_AGE_KEY_FILE in its environment to decrypt.
+  # https://docs.terragrunt.com/reference/hcl/functions/sops_decrypt_file/
   secrets = try(
     yamldecode(sops_decrypt_file("${local.parent}/data/secrets.enc.yaml")),
     { db_password = "bootstrap first: $(git rev-parse --show-toplevel)/scripts/sops-bootstrap.sh", api_token = "" },
