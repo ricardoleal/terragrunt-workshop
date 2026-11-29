@@ -2,29 +2,32 @@
 
 <walkthrough-tutorial-duration duration="120"></walkthrough-tutorial-duration>
 
-Ten stops through the first two parts of the workshop lab. Each stop is one
-small folder with one `terragrunt.hcl`: you apply it, then read what the
-functions returned. These parts use local state and `hashicorp/random`.
-Part 3 uses the AWS provider with a local emulator; no cloud account is needed.
+Learn how Terragrunt shares configuration and coordinates infrastructure
+across environments.
 
-**Part 0** prepares the tools and shared provider cache.
-Stops 1–9 are **part 1**: Terragrunt functions, local state and secrets.
-Stop 10 is **part 2**: dependencies, mock outputs and DAG run order.
-The final steps are **part 3**: an AWS-shaped scenario in Floci.
-An optional extra compares implicit and explicit stacks using those same units.
+**Workshop overview**
 
-Part 0 prepares the core workshop in parts 1 and 2. Part 3 and the stacks extra
-are optional.
-Run the steps in order. Commands with a `cd` can be pasted from any directory
-inside this Git checkout; other commands continue in the previous directory.
-Run the commands in order and stop if one fails, unless the instructions
-explain an expected exit code. Workshop applies are interactive: review the
-proposed changes and type `yes` to approve them, or `no` to cancel. Cleanup
-commands are automated and destroy resources without a confirmation prompt.
+- **Part 0:** Prepare the tools and shared provider cache.
+- **Part 1, stops 1–9:** Explore functions, local state, and demo secrets.
+- **Part 2, stop 10:** Connect units with dependencies and mock outputs.
+- **Part 3:** Deploy an AWS-shaped environment using the Floci emulator.
+- **Extra:** Compare implicit and explicit stacks.
+
+**Part 0** prepares the core workshop in **Parts 1 and 2**. 
+**Parts 1 and 2** use local state and `hashicorp/random`; 
+**Part 3** uses the AWS provider with a local emulator. No AWS account is required. Part 3 needs Docker and Docker Compose.
+
+**Before you begin:** Open the repository root as the Cloud Shell Editor
+workspace so tutorial file links resolve. Run the steps in order and stop if a
+command fails, unless an expected exit code is explained. After setup,
+commands with `cd` work from any directory inside the checkout; other commands
+use the current directory.
+
+Workshop applies are interactive: review the changes and enter `yes` to
+approve or `no` to cancel. **Warning:** Cleanup commands destroy resources
+automatically, without confirmation.
 
 **Tip:** Use the Back and Continue/Forward buttons to move between steps.
-Open the repository root as the Cloud Shell Editor workspace so the tutorial's
-file links resolve.
 
 ## Part 0 — bootstrap
 
@@ -590,10 +593,25 @@ make floci-status
 
 `make floci-start` waits until Floci responds on `127.0.0.1:4566`. It is
 safe to run again. If it fails, run `make floci-logs` and check that Docker is
-running and ports `4566` and `4500` are free. Open the dashboard at
-`http://127.0.0.1:4500` locally, or use Cloud Shell Web Preview on port `4500`.
-Do not use `http://127.0.0.1:4566/_floci/ui`: that launcher requires access to
-the Docker socket, which this setup intentionally does not grant. No AWS
+running and ports `4566` and `4500` are free.
+
+**Open the dashboard in Cloud Shell:**
+
+1. Click **Web Preview** <walkthrough-web-preview-icon></walkthrough-web-preview-icon>
+   in the Cloud Shell toolbar.
+2. Select **Change port**, enter `4500`, and choose **Change and Preview**.
+3. Cloud Shell opens the dashboard through its authenticated preview proxy.
+
+Alternatively, print your session's preview URL and click it in the terminal:
+
+```sh
+printf 'https://4500-%s\n' "${WEB_HOST:?WEB_HOST is not set; use Web Preview instead}"
+```
+
+The preview address is specific to your Cloud Shell session. On a local
+machine, open `http://127.0.0.1:4500` instead. Do not use
+`http://127.0.0.1:4566/_floci/ui`: that launcher requires access to the
+Docker socket, which this setup intentionally does not grant. No AWS
 credentials are needed to start Floci.
 Floci runs detached, so it remains available after this command finishes.
 This setup does not mount Docker's socket; services that need to launch
