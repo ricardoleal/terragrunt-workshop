@@ -97,6 +97,8 @@ below use the full Git command so they also work without the alias.
 **Problem:** Separate `dev` and `prod` Terraform configurations duplicate settings,
 making changes harder to maintain consistently.
 
+![Dev and prod duplicate backend and provider configuration while their provider constraints and name lengths differ.](images/part1_baseline_duplicated_terraform.png)
+
 **Approach:** Start with that duplication, then explore how Terragrunt shares
 settings while keeping environment-specific values separate. You will:
 
