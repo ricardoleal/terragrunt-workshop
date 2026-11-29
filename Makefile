@@ -18,7 +18,7 @@ help:
 	@echo "  make check            verify tenv, terraform and terragrunt"
 	@echo "  make editor           add HCL support to the Cloud Shell editor"
 	@echo "  make fmt              format every terragrunt.hcl file"
-	@echo "  make fmt-check        fail if anything is unformatted (used by CI)"
+	@echo "  make fmt-check        fail if anything is unformatted"
 	@echo "  make validate         validate all workshop units"
 	@echo "  make versions-check   fail if .terraform-version/.terragrunt-version"
 	@echo "                        drift from mise.toml"

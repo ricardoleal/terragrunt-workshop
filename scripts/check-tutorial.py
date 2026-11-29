@@ -3,13 +3,15 @@
 
 Checks that it is structurally a tutorial (one H1, H2 steps), that every
 file it opens exists, that every HCL block parses and is formatted, and that
-every shell block is valid bash both as written and when joined by Cloud Shell's
-click-to-run action. Run via `make tutorial-check`.
+workshop shell blocks keep commands together by directory and use interactive
+Terragrunt applies. Cleanup blocks may use automated commands.
+Run via `make tutorial-check`.
 """
 
 from __future__ import annotations
 
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -17,11 +19,48 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 TUTORIAL = REPO / "cloudshell-tutorial.md"
+CLEANUP_HEADINGS = {
+    "12. Clean up (2 min)",
+    "18. Clean up part 3 (10 min)",
+    "21. Extra — clean generated stacks (2 min)",
+}
 
 
 def fail(message: str) -> None:
     print(f"tutorial-check: {message}", file=sys.stderr)
     sys.exit(1)
+
+
+def shell_block_problem(body: str) -> str | None:
+    lines = body.strip().splitlines()
+    if len(lines) != 1:
+        return "must contain exactly one command line"
+
+    lexer = shlex.shlex(lines[0], posix=True, punctuation_chars=";&|")
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    try:
+        tokens = list(lexer)
+    except ValueError as exc:
+        return f"invalid shell quoting: {exc}"
+
+    operators = [token for token in tokens if token in {";", "&&", "||", "&"}]
+    if operators and not (
+        operators == ["&&"]
+        and len(tokens) >= 4
+        and tokens[0] == "cd"
+        and tokens[2] == "&&"
+    ):
+        return "must not chain commands"
+    if any(
+        token.startswith(("-auto-approve", "--auto-approve", "--non-interactive", "--working-dir"))
+        for token in tokens
+    ):
+        return "must use interactive commands from the working directory"
+    if "terragrunt" in tokens and ({"apply", "destroy"} & set(tokens)):
+        if "--all" in tokens or ("stack" in tokens and "run" in tokens):
+            return "must apply or destroy units individually"
+    return None
 
 
 def main() -> None:
@@ -49,18 +88,25 @@ def main() -> None:
         if not (REPO / rel).exists():
             fail(f"filePath does not exist: {rel}")
 
-    blocks = re.findall(r"^```([a-z0-9]*)\n(.*?)^```$", text, re.M | re.S)
+    blocks = re.finditer(r"^```([a-z0-9]*)\n(.*?)^```$", text, re.M | re.S)
+    headings = list(re.finditer(r"^## (.+)$", text, re.M))
 
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
         hcl_count = sh_count = 0
+        cleanup_scripts: set[Path] = set()
 
-        for index, (lang, body) in enumerate(blocks):
+        for index, block in enumerate(blocks):
+            lang, body = block.groups()
             if lang == "hcl":
                 (tmpdir / f"block-{index:02d}.hcl").write_text(body)
                 hcl_count += 1
             elif lang == "sh":
-                (tmpdir / f"block-{index:02d}.sh").write_text(body)
+                script = tmpdir / f"block-{index:02d}.sh"
+                script.write_text(body)
+                preceding = [heading for heading in headings if heading.start() < block.start()]
+                if preceding and preceding[-1].group(1) in CLEANUP_HEADINGS:
+                    cleanup_scripts.add(script)
                 sh_count += 1
 
         if hcl_count == 0:
@@ -75,17 +121,13 @@ def main() -> None:
             fail("HCL snippets are not valid/formatted:\n" + fmt.stdout + fmt.stderr)
 
         for script in sorted(tmpdir.glob("*.sh")):
+            if script not in cleanup_scripts:
+                problem = shell_block_problem(script.read_text())
+                if problem:
+                    fail(f"{script.name}: {problem}")
             check = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
             if check.returncode != 0:
                 fail(f"{script.name} is not valid bash:\n{check.stderr}")
-
-            lines = script.read_text().splitlines()
-            if any(line.rstrip().endswith("\\") for line in lines[:-1]):
-                fail(f"{script.name} uses a line continuation that click-to-run may split")
-            joined = "; ".join(lines)
-            check = subprocess.run(["bash", "-n", "-c", joined], capture_output=True, text=True)
-            if check.returncode != 0:
-                fail(f"{script.name} is not valid when click-to-run joins lines:\n{check.stderr}")
 
     print(
         f"tutorial-check: OK — 1 title, {len(h2)} steps, "

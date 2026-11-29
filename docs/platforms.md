@@ -21,6 +21,24 @@ make check
 Terragrunt versions, and `git-delta`. The workshop does not need `sudo`.
 Open the Cloud Shell tutorial in a Markdown preview and follow its commands.
 
+Bootstrap also adds the `tgw-root` alias to the Bash and Zsh startup files it
+updates. New interactive terminals that read those files can use it. To use it
+in the current terminal, run:
+
+```bash
+alias tgw-root='git rev-parse --show-toplevel'
+```
+
+Inside a Git checkout, `tgw-root` prints its root. For example:
+
+```bash
+cd "$(tgw-root)/dev/hello"
+```
+
+The alias is for interactive shells; scripts and tutorial commands can use
+`git rev-parse --show-toplevel` directly. Outside a Git checkout, Git reports
+an error.
+
 ## Google Cloud Shell
 
 Use the **Open in Cloud Shell** badge in the repository README, or open

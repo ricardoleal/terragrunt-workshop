@@ -191,6 +191,33 @@ persist_cache() {
   fi
 }
 
+root_alias_block() {
+  printf '%s\n' \
+    "# >>> terragrunt-workshop root-alias >>>" \
+    "alias tgw-root='git rev-parse --show-toplevel'" \
+    "# <<< terragrunt-workshop root-alias <<<"
+}
+
+persist_root_alias() {
+  local marker="# >>> terragrunt-workshop root-alias >>>"
+  local rc found=0
+
+  for rc in "${HOME}/.bashrc" "${HOME}/.zshrc"; do
+    [ -f "$rc" ] || continue
+    found=1
+    grep -qF "$marker" "$rc" && continue
+    printf '\n' >>"$rc"
+    root_alias_block >>"$rc"
+    step "added tgw-root alias in ${rc}"
+  done
+
+  if [ "$found" -eq 0 ]; then
+    rc="${HOME}/.bashrc"
+    root_alias_block >"$rc"
+    step "added tgw-root alias in ${rc}"
+  fi
+}
+
 ensure_command() {
   local cmd="$1" pkg="${2:-$1}"
   command -v "$cmd" >/dev/null 2>&1 && return 0
@@ -436,6 +463,9 @@ persist_env
 # Providers are cached once instead of once per unit.
 persist_cache
 
+# Provide a short interactive alias for the current Git checkout.
+persist_root_alias
+
 # Final word --------------------------------------------------------------
 bash "${TGW_REPO_ROOT}/scripts/check.sh"
 
@@ -463,3 +493,10 @@ fi
 if [ -n "${TF_PLUGIN_CACHE_DIR:-}" ]; then
   warn "TF_PLUGIN_CACHE_DIR is set in this shell; unset it before Terragrunt runs."
 fi
+
+printf '  ..   tgw-root is saved in workshop-configured shell startup files.\n'
+printf '       New interactive terminals that read them can use it.\n'
+printf '       To use it in this terminal, run:\n\n'
+printf "         alias tgw-root='git rev-parse --show-toplevel'\n\n"
+# shellcheck disable=SC2016
+printf '       Example: cd "$(tgw-root)/dev/hello"\n\n'

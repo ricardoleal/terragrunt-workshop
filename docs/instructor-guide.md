@@ -46,7 +46,7 @@ plan-only and uses separate state and a distinct project prefix.
 | Part 1, stop 8    | Inspect per-unit state paths.                                                     |
 | Part 1, stop 9    | Show encrypted-at-rest secrets; emphasize not printing secrets in real workflows. |
 | Part 2, stop 10   | Plan with mocks, apply dependency first, inspect outputs and DAG.                 |
-| Part 3            | Deploy dev unit by unit, then aggregate and parallelize prod in Floci.           |
+| Part 3            | Deploy dev unit by unit, plan prod together, then apply each prod unit in Floci. |
 | Extra             | Compare implicit stacks with generated, plan-only explicit stacks.             |
 | Wrap-up           | Ask when to split units and what ordering means for safe changes.                 |
 

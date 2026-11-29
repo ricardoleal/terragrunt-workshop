@@ -4,24 +4,39 @@ The guided examples live in the [Cloud Shell tutorial](../cloudshell-tutorial.md
 
 ## Commands used in the workshop
 
+Change into a unit before inspecting or applying it:
+
 ```bash
-# See the merged config without running Terraform
-terragrunt render
+cd "$(git rev-parse --show-toplevel)/dev/hello" && terragrunt render
+```
 
-# Apply one unit
-terragrunt run --non-interactive -- apply
+```bash
+terragrunt apply
+```
 
-# Run selected units in dependency order
-terragrunt run --all --non-interactive \
-  --filter './hello' --filter './tour' --filter './vpc' --filter './subnet' \
-  -- plan
+Review the plan and confirm the apply when prompted. Inspect its output:
 
-# Inspect output values and the dependency graph
-terragrunt output values
+```bash
+terragrunt output name
+```
+
+Plan selected units in dependency order from the stack directory:
+
+```bash
+cd "$(git rev-parse --show-toplevel)/dev" && terragrunt run --all --filter './hello' --filter './tour' --filter './vpc' --filter './subnet' -- plan
+```
+
+```bash
 terragrunt dag graph
+```
 
-# Format and validate workshop configs from the repository root
-make fmt
+Format and validate workshop configs from the repository root:
+
+```bash
+cd "$(git rev-parse --show-toplevel)" && make fmt
+```
+
+```bash
 make validate
 ```
 
