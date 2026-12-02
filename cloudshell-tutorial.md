@@ -1,4 +1,4 @@
-# Terragrunt functions, step by step
+# Terragrunt workshop: From Copied Directories to Clean Terragrunt
 
 <walkthrough-tutorial-duration duration="120"></walkthrough-tutorial-duration>
 
