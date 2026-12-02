@@ -437,6 +437,22 @@ verify_proxies() {
   pass "terragrunt ${got} runs through tenv (${BIN_DIR}/terragrunt)"
 }
 
+# Part 3 is optional and its emulator images are large. Pulling them in the
+# background here means `make floci-start` later finds them already cached.
+# Best effort: no Docker, no daemon, or a failed pull must not fail bootstrap.
+prefetch_floci_images() {
+  local image
+  if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+    step "docker is not available; part 3 pulls its images at make floci-start"
+    return 0
+  fi
+  while IFS= read -r image; do
+    docker pull --quiet "$image" >/dev/null 2>&1 &
+  done < <(awk '/^[[:space:]]*image:[[:space:]]/ { print $2 }' "${TGW_REPO_ROOT}/floci.compose.yml")
+  disown -a 2>/dev/null || true
+  step "pulling the part 3 Floci images in the background"
+}
+
 printf '\nPreparing this machine for the Terragrunt workshop...\n\n'
 
 OS="$(detect_os)" || die "unsupported operating system: $(uname -s)"
@@ -465,6 +481,9 @@ persist_cache
 
 # Provide a short interactive alias for the current Git checkout.
 persist_root_alias
+
+# Warm the Docker image cache for the optional part 3.
+prefetch_floci_images
 
 # Final word --------------------------------------------------------------
 bash "${TGW_REPO_ROOT}/scripts/check.sh"

@@ -56,8 +56,8 @@ locals {
   to_repo   = get_path_to_repo_root()   # ../..
 
   # Names you can derive from paths.
-  # https://opentofu.org/docs/language/functions/basename/
-  # https://opentofu.org/docs/language/functions/dirname/
+  # https://developer.hashicorp.com/terraform/language/functions/basename
+  # https://developer.hashicorp.com/terraform/language/functions/dirname
   stack    = basename(get_terragrunt_dir())          # tour
   unit_env = basename(dirname(get_terragrunt_dir())) # dev or prod
 
@@ -75,47 +75,47 @@ locals {
   os = get_platform()
 
   # ---- Section 6: normal Terraform functions --------------------
-  # Terragrunt supports OpenTofu-compatible built-in functions:
+  # Terragrunt supports Terraform-compatible built-in functions:
   # https://docs.terragrunt.com/reference/hcl/functions/#opentofuterraform-built-in-functions
 
   # merge: shared defaults + overrides, last one wins.
-  # https://opentofu.org/docs/language/functions/merge/
+  # https://developer.hashicorp.com/terraform/language/functions/merge
   common = { team = "platform", managed_by = "terragrunt" }
   merged = merge(local.common, { name = "orders-${local.env_cfg.env}", retention = 3600 })
 
   # try: fall back instead of crashing. env.hcl has no
   # instance_size, so the fallback wins here.
-  # https://opentofu.org/docs/language/functions/try/
+  # https://developer.hashicorp.com/terraform/language/functions/try
   fallback_size = try(local.env_cfg.instance_size, "small")
 
   # lookup: read a map key with a default.
-  # https://opentofu.org/docs/language/functions/lookup/
+  # https://developer.hashicorp.com/terraform/language/functions/lookup
   sizes = { dev = "small", prod = "large" }
   size  = lookup(local.sizes, local.env_cfg.env, "small")
 
   # format: build text with placeholders.
-  # https://opentofu.org/docs/language/functions/format/
+  # https://developer.hashicorp.com/terraform/language/functions/format
   queue_name = format("%s-%s-queue", local.env_cfg.env, "orders")
 
   # split + join: cut a path into pieces, glue them back differently.
-  # https://opentofu.org/docs/language/functions/split/
-  # https://opentofu.org/docs/language/functions/join/
+  # https://developer.hashicorp.com/terraform/language/functions/split
+  # https://developer.hashicorp.com/terraform/language/functions/join
   parts = split("/", path_relative_to_include()) # ["<env>", "tour"]
   slug  = join("-", local.parts)                 # <env>-tour
 
   # regex: pull part of a text out.
-  # https://opentofu.org/docs/language/functions/regex/
+  # https://developer.hashicorp.com/terraform/language/functions/regex
   version = regex("v([0-9]+\\.[0-9]+\\.[0-9]+)", "release-v1.2.3")[0] # 1.2.3
 
   # file + jsondecode / yamldecode: read data files.
-  # https://opentofu.org/docs/language/functions/file/
-  # https://opentofu.org/docs/language/functions/jsondecode/
-  # https://opentofu.org/docs/language/functions/yamldecode/
+  # https://developer.hashicorp.com/terraform/language/functions/file
+  # https://developer.hashicorp.com/terraform/language/functions/jsondecode
+  # https://developer.hashicorp.com/terraform/language/functions/yamldecode
   config = jsondecode(file("${local.parent}/data/config.json"))
   tags   = yamldecode(file("${local.parent}/data/tags.yaml"))
 
   # templatefile: read a file and fill in placeholders.
-  # https://opentofu.org/docs/language/functions/templatefile/
+  # https://developer.hashicorp.com/terraform/language/functions/templatefile
   user_data = templatefile("${local.parent}/data/init.sh.tpl", { env = local.env_cfg.env })
 
   # ---- Section 5: secrets via sops ------------------------------

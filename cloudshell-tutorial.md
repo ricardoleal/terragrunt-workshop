@@ -288,8 +288,8 @@ all the work is in the shared `tour.hcl`. Compare the code only: filter `#`
 comments into the private output directory without changing the source files.
 
 ```sh
-cd "$(tgw-root)" && sed -E 's/(^|[[:space:]])#.*$//' dev/tour/terragrunt.hcl > "$HOME/.cache/terragrunt-workshop/tour/dev-code.hcl"
-sed -E 's/(^|[[:space:]])#.*$//' prod/tour/terragrunt.hcl > "$HOME/.cache/terragrunt-workshop/tour/prod-code.hcl"
+cd "$(tgw-root)" && scripts/strip-comments.sh dev/tour/terragrunt.hcl > "$HOME/.cache/terragrunt-workshop/tour/dev-code.hcl"
+scripts/strip-comments.sh prod/tour/terragrunt.hcl > "$HOME/.cache/terragrunt-workshop/tour/prod-code.hcl"
 ```
 
 Compare the filtered unit files side by side; identical code produces no diff.
@@ -598,7 +598,9 @@ on the VPC; S3 and Route 53 are independent.
 ## 13. Start Floci for part 3 (5 min)
 
 Start the pinned local AWS emulator. This step requires Docker and the Docker
-Compose plugin; Cloud Shell provides Docker. The first run downloads the image:
+Compose plugin; Cloud Shell provides Docker. `make bootstrap` pre-pulls the
+images in the background; if that pull has not finished, the first run
+downloads them:
 
 ```sh
 cd "$(tgw-root)"
