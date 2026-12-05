@@ -98,6 +98,7 @@ It does not configure real AWS credentials or create AWS resources.
 
 ## Reference
 
+- [Introduction paper](https://www.ricardoleal.me/workshops/terragrunt-functions/)
 - [Platforms and setup](docs/platforms.md)
 - [Instructor guide](docs/instructor-guide.md)
 - [Cheat sheet](docs/cheat-sheet.md)
