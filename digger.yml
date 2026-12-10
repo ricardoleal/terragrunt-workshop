@@ -32,9 +32,12 @@ workflows:
   default:
     plan:
       steps:
-        - init
+        # no explicit "init": Digger would run `terragrunt init`, which is not in the
+        # units' mock_outputs_allowed_terraform_commands (["plan","validate"]) and so
+        # dies on dependency.vpc.outputs before vpc has ever been applied.
+        # `terragrunt plan` auto-inits under the plan command, where mocks are allowed.
         - plan
     apply:
       steps:
-        - init
+        # no "init" either: apply auto-inits and must see REAL outputs, which is test 6.
         - apply
