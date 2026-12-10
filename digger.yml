@@ -1,0 +1,40 @@
+# Digger / OpenTaco PoC on the terragrunt-workshop Part 3 layout (backendless mode).
+# NOT validated against Digger itself; the unit layout was checked with Terragrunt only.
+
+pr_locks: false           # no lock backend in the PoC
+apply_after_merge: false  # apply in the PR via "digger apply"
+
+generate_projects:
+  blocks:
+    - block_name: dev
+      terragrunt: true
+      root_dir: "real-world/live/dev/"
+      workflow: default
+      terragrunt_parsing:
+        autoPlan: true
+        cascadeDependencies: true   # vpc change also plans eks + rds
+        createProjectName: true
+        parallel: true
+        defaultApplyRequirements: ["mergeable"]
+
+    - block_name: prod
+      terragrunt: true
+      root_dir: "real-world/live/prod/"
+      workflow: default
+      terragrunt_parsing:
+        autoPlan: true
+        cascadeDependencies: true
+        createProjectName: true
+        parallel: true
+        defaultApplyRequirements: ["approved", "mergeable"]
+
+workflows:
+  default:
+    plan:
+      steps:
+        - init
+        - plan
+    apply:
+      steps:
+        - init
+        - apply

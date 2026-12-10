@@ -45,3 +45,8 @@ inputs = {
   create_primary_security_group_tags       = false
   enable_cluster_creator_admin_permissions = false
 }
+
+# PoC: workaround so Digger sees files only reached through read_terragrunt_config()
+locals {
+  extra_digger_dependencies = [find_in_parent_folders("project.hcl")]
+}

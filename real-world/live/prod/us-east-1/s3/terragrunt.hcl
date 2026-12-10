@@ -25,3 +25,8 @@ terraform {
 inputs = {
   bucket = "${include.region.locals.prefix}-assets"
 }
+
+# PoC: workaround so Digger sees files only reached through read_terragrunt_config()
+locals {
+  extra_digger_dependencies = [find_in_parent_folders("project.hcl")]
+}
