@@ -35,6 +35,11 @@ jobs:
       - uses: diggerhq/digger@vLatest   # pin to a release tag once it works
         with:
           no-backend: true
+          # Backendless still builds a lock provider unless this is set: the CLI defaults
+          # to AWS DynamoDB and calls sts:GetCallerIdentity, which exits 2 ("Failed to
+          # create lock provider") against the fake creds. pr_locks: false in digger.yml
+          # does NOT cover this — only DISABLE_LOCKING does.
+          disable-locking: true
           setup-terraform: true
           terraform-version: 1.16.4      # workshop pins (mise.toml)
           setup-terragrunt: true
